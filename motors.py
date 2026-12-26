@@ -24,10 +24,9 @@ async def main() -> int:
         elif data[2] == ERROR:
             print("  Erreur du hub :", data.hex(" "))
 
-    async with connect() as client:
+    async with connect(on_notify) as client:
         if client is None:
             return 1
-        await client.start_notify(LWP3_CHAR, on_notify)
 
         async def send(data: bytes) -> None:
             await client.write_gatt_char(LWP3_CHAR, data, response=False)

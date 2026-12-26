@@ -10,7 +10,11 @@ from bleak.exc import BleakError
 LWP3_SERVICE = "00001623-1212-efde-1623-785feabcd123"
 LWP3_CHAR = "00001624-1212-efde-1623-785feabcd123"
 SCAN_TIMEOUT = 30
-CONNECT_ATTEMPTS = 3
+CONNECT_ATTEMPTS = 5
+# Une connexion réussie prend moins de 2 s ; parfois la liaison s'ouvre mais la
+# découverte des services se bloque : mieux vaut abandonner vite et réessayer.
+CONNECT_TIMEOUT = 5
+SUBSCRIBE_TIMEOUT = 10
 
 # Types de messages
 HUB_PROPERTY, HUB_ATTACHED_IO, PORT_OUTPUT = 0x01, 0x04, 0x81
@@ -71,8 +75,11 @@ def describe(data: bytes) -> str | None:
 
 
 @asynccontextmanager
-async def connect():
-    """Cherche le hub et s'y connecte, en réessayant si la liaison échoue.
+async def connect(on_notify):
+    """Cherche le hub, s'y connecte et s'abonne à ses messages.
+
+    Réessaie si une étape échoue : au premier abonnement, le hub exige un
+    appairage, qui peut lui aussi être refusé.
 
     Donne le client connecté, ou None si le hub reste introuvable.
     """
@@ -85,11 +92,15 @@ async def connect():
         if device is None:
             print("Aucun hub LEGO trouvé.")
             break
-        candidate = BleakClient(device)
+        candidate = BleakClient(device, timeout=CONNECT_TIMEOUT)
         try:
             await candidate.connect()
+            async with asyncio.timeout(SUBSCRIBE_TIMEOUT):
+                await candidate.start_notify(LWP3_CHAR, on_notify)
         except (TimeoutError, BleakError) as error:
             print(f"Connexion {attempt}/{CONNECT_ATTEMPTS} échouée : {error!r}")
+            if candidate.is_connected:
+                await candidate.disconnect()
             continue
         client = candidate
         print("Connecté.")
@@ -109,10 +120,9 @@ async def main() -> int:
             ports[data[3]] = int.from_bytes(data[5:7], "little")
         print(" ", describe(bytes(data)) or f"Trame : {data.hex(' ')}")
 
-    async with connect() as client:
+    async with connect(on_notify) as client:
         if client is None:
             return 1
-        await client.start_notify(LWP3_CHAR, on_notify)
 
         async def send(data: bytes) -> None:
             await client.write_gatt_char(LWP3_CHAR, data, response=False)

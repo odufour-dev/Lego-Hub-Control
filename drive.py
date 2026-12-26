@@ -131,10 +131,11 @@ async def main() -> int:
     settings = termios.tcgetattr(sys.stdin)
     tty.setcbreak(sys.stdin)
     try:
-        async with connect() as client:
+        steering = Steering()
+        async with connect(steering.on_notify) as client:
             if client is None:
                 return 1
-            steering = Steering(client)
+            steering.client = client
             try:
                 print("Calibration de la direction...")
                 if not await steering.calibrate():

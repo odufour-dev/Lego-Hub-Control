@@ -21,8 +21,8 @@ def go_to(port: int, angle: int, speed: int = 30, max_power: int = 40) -> bytes:
 class Steering:
     """Direction du modèle ; center et half (demi-course) après calibrate()."""
 
-    def __init__(self, client):
-        self.client = client
+    def __init__(self):
+        self.client = None  # à renseigner une fois connecté
         self.position: int | None = None
         self.center = self.half = 0
 
@@ -53,7 +53,6 @@ class Steering:
             await self.release()
 
     async def calibrate(self) -> bool:
-        await self.client.start_notify(LWP3_CHAR, self.on_notify)
         await asyncio.sleep(1)
         # position notifiée à chaque degré
         await self.send(message(INPUT_FORMAT, STEERING, MODE_POS, 1, 0, 0, 0, 1))
@@ -87,10 +86,11 @@ class Steering:
 
 
 async def main() -> int:
-    async with connect() as client:
+    steering = Steering()
+    async with connect(steering.on_notify) as client:
         if client is None:
             return 1
-        steering = Steering(client)
+        steering.client = client
         try:
             if not await steering.calibrate():
                 return 1

@@ -26,10 +26,9 @@ async def main() -> int:
         elif data[2] in (PORT_INFO_REPLY, MODE_INFO_REPLY, ERROR):
             replies.put_nowait(bytes(data))
 
-    async with connect() as client:
+    async with connect(on_notify) as client:
         if client is None:
             return 1
-        await client.start_notify(LWP3_CHAR, on_notify)
 
         async def ask(kind: int, *args: int) -> bytes | None:
             """Contenu de la réponse, ou None si le hub refuse ou se tait."""
