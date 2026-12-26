@@ -102,15 +102,6 @@ async def connect():
 
 
 async def main() -> int:
-    print(f"Recherche du hub ({SCAN_TIMEOUT} s max), appuie sur son bouton vert...")
-    device = await BleakScanner.find_device_by_filter(
-        lambda _, adv: LWP3_SERVICE in adv.service_uuids, timeout=SCAN_TIMEOUT
-    )
-    if device is None:
-        print("Aucun hub LEGO trouvé.")
-        return 1
-
-    print(f"Trouvé : {device.name} ({device.address}), connexion...")
     ports: dict[int, int] = {}  # port -> type d'appareil, annoncés par le hub
 
     def on_notify(_, data: bytearray) -> None:
@@ -118,7 +109,9 @@ async def main() -> int:
             ports[data[3]] = int.from_bytes(data[5:7], "little")
         print(" ", describe(bytes(data)) or f"Trame : {data.hex(' ')}")
 
-    async with BleakClient(device) as client:
+    async with connect() as client:
+        if client is None:
+            return 1
         await client.start_notify(LWP3_CHAR, on_notify)
 
         async def send(data: bytes) -> None:

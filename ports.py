@@ -4,9 +4,7 @@ import asyncio
 import struct
 import sys
 
-from bleak import BleakClient, BleakScanner
-
-from hub import DEVICES, HUB_ATTACHED_IO, LWP3_CHAR, LWP3_SERVICE, message
+from hub import DEVICES, HUB_ATTACHED_IO, LWP3_CHAR, connect, message
 
 PORT_INFO, MODE_INFO, ERROR = 0x21, 0x22, 0x05
 PORT_INFO_REPLY, MODE_INFO_REPLY = 0x43, 0x44
@@ -19,14 +17,6 @@ def text(data: bytes) -> str:
 
 
 async def main() -> int:
-    print("Recherche du hub (30 s max), appuie sur son bouton vert...")
-    device = await BleakScanner.find_device_by_filter(
-        lambda _, adv: LWP3_SERVICE in adv.service_uuids, timeout=30
-    )
-    if device is None:
-        print("Aucun hub LEGO trouvé.")
-        return 1
-
     ports: dict[int, int] = {}
     replies: asyncio.Queue[bytes] = asyncio.Queue()
 
@@ -36,7 +26,9 @@ async def main() -> int:
         elif data[2] in (PORT_INFO_REPLY, MODE_INFO_REPLY, ERROR):
             replies.put_nowait(bytes(data))
 
-    async with BleakClient(device) as client:
+    async with connect() as client:
+        if client is None:
+            return 1
         await client.start_notify(LWP3_CHAR, on_notify)
 
         async def ask(kind: int, *args: int) -> bytes | None:

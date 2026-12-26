@@ -3,9 +3,7 @@
 import asyncio
 import sys
 
-from bleak import BleakClient, BleakScanner
-
-from hub import LWP3_CHAR, LWP3_SERVICE, PORT_OUTPUT, message
+from hub import LWP3_CHAR, PORT_OUTPUT, connect, message
 
 MOTORS = (0x32, 0x33, 0x34)
 POWER, DURATION, PAUSE = 25, 0.5, 2
@@ -18,14 +16,6 @@ def set_power(port: int, power: int) -> bytes:
 
 
 async def main() -> int:
-    print("Recherche du hub (30 s max), appuie sur son bouton vert...")
-    device = await BleakScanner.find_device_by_filter(
-        lambda _, adv: LWP3_SERVICE in adv.service_uuids, timeout=30
-    )
-    if device is None:
-        print("Aucun hub LEGO trouvé.")
-        return 1
-
     positions: dict[int, int] = {}
 
     def on_notify(_, data: bytearray) -> None:
@@ -34,7 +24,9 @@ async def main() -> int:
         elif data[2] == ERROR:
             print("  Erreur du hub :", data.hex(" "))
 
-    async with BleakClient(device) as client:
+    async with connect() as client:
+        if client is None:
+            return 1
         await client.start_notify(LWP3_CHAR, on_notify)
 
         async def send(data: bytes) -> None:

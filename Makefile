@@ -1,7 +1,7 @@
 IMAGE := lego-hub
 DBUS := /run/dbus/system_bus_socket
 
-.PHONY: build run ports motors steering
+.PHONY: build run ports motors steering drive
 
 build:
 	docker build -t $(IMAGE) .
@@ -17,3 +17,6 @@ motors: build
 
 steering: build
 	docker run --rm -it -v $(DBUS):$(DBUS) $(IMAGE) python steering.py
+
+drive: build
+	docker run --rm -it -v $(DBUS):$(DBUS) $(IMAGE) python drive.py
