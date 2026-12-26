@@ -1,0 +1,83 @@
+# Lego Hub Control
+
+Piloter un hub LEGO « Technic Move » (set 42239) depuis un PC Linux, en
+Bluetooth, avec Docker. À terme : un tableau de bord web pour expérimenter avec
+toutes les sorties du boîtier.
+
+Échanges, documentation, commentaires, commits, issues et PR en français.
+
+## Commandes
+
+| Commande | Effet | Moteurs |
+|---|---|---|
+| `make build` | construit l'image Docker | non |
+| `make run` | infos du hub et test de sa LED | non |
+| `make ports` | décrit les ports (lecture seule) | non |
+| `make motors` | fait tourner chaque moteur brièvement | **oui** |
+| `make steering` | calibre la direction | **oui** |
+| `make drive` | conduite au clavier | **oui** |
+
+Python s'exécute dans le conteneur : rien à installer sur l'hôte. Le conteneur
+utilise le BlueZ de l'hôte par le socket D-Bus.
+
+## Sécurité : essais sur le vrai hub
+
+- Avant de lancer une commande qui fait bouger un moteur, demander l'accord de
+  l'utilisateur et la confirmation que les roues sont en l'air.
+- Tout code qui démarre un moteur l'arrête dans un `finally`.
+- Les ports `0x32` et `0x33` sont liés mécaniquement : toujours la même consigne.
+- Commencer à faible puissance (25 %) et sur une durée courte.
+- L'utilisateur doit appuyer sur le bouton vert du hub : lancer d'abord
+  l'écoute, le prévenir ensuite, et prévoir un délai large.
+
+## Organisation du code
+
+Trois familles à ne pas mélanger (séparation en dossiers : issue #5) :
+
+- **générique** (`lego_hub/`) : tout ce qui vaut pour n'importe quel montage ;
+  n'importe rien des deux autres ;
+- **application** (`car/`) : propre au modèle, comme les moteurs couplés et la
+  direction ;
+- **outils** (`tools/`) : test et debug, à conserver.
+
+## Méthode de travail : GitHub Flow
+
+1. Partir d'une issue. Proposer les nouvelles issues et milestones à
+   l'utilisateur, et attendre son accord avant de les créer.
+2. Créer une branche courte depuis `main` à jour : `<numéro>-<sujet>`.
+3. Ouvrir une PR avec `Closes #<numéro>`, qui dit ce qui a été vérifié, et si
+   c'était sur le vrai hub ou en simulation.
+4. L'utilisateur relit et fusionne (squash). Claude ne fusionne jamais et ne
+   pousse jamais sur `main`.
+
+Le dépôt est public : ni secret, ni adresse Bluetooth, ni donnée personnelle.
+
+Toute information utile à la suite va dans un fichier versionné ou une issue,
+jamais dans la mémoire locale de Claude : le projet se travaille sur plusieurs
+ordinateurs.
+
+## Ce que l'on sait du hub
+
+Protocole : [LEGO Wireless Protocol 3](https://github.com/lego/lego-ble-wireless-protocol-docs),
+utilisé directement avec `bleak`.
+
+| Port | Rôle |
+|---|---|
+| `0x32`, `0x33` | propulsion |
+| `0x34` | direction |
+| `0x35` | 6 LED, commande encore inconnue (issue #11) |
+| `0x36` | `PLAYVM`, commande groupée à étudier (issue #12) |
+| `0x37` à `0x3b` | température, accéléromètre, gyroscope, orientation |
+| `0x3c` | tension de la batterie |
+| `0x3f` | LED du hub |
+
+- Une connexion réussie prend moins de 2 s, mais elle se bloque parfois à la
+  découverte des services. Cause inconnue ; `connect()` réessaie.
+- Le hub exige un appairage, créé automatiquement. Le conserver : les
+  connexions sont plus fiables avec.
+- Le zéro des moteurs peut changer quand le hub s'éteint : recalibrer la
+  direction à chaque session.
+- Si le programme s'interrompt, la liaison se ferme et les roues s'arrêtent tout
+  de suite. Sortie de portée : non testé (issue #14).
+- Le hub déclare certaines sorties en lecture seule alors qu'elles se pilotent
+  (sa LED, par exemple).
