@@ -44,11 +44,30 @@ Trois familles à ne pas mélanger (séparation en dossiers : issue #5) :
 
 1. Partir d'une issue. Proposer les nouvelles issues et milestones à
    l'utilisateur, et attendre son accord avant de les créer.
-2. Créer une branche courte depuis `main` à jour : `<numéro>-<sujet>`.
+2. Créer une branche courte depuis `main` à jour : `<préfixe>/<numéro>-<sujet>`
+   (voir les conventions ci-dessous).
 3. Ouvrir une PR avec `Closes #<numéro>`, qui dit ce qui a été vérifié, et si
    c'était sur le vrai hub ou en simulation.
 4. L'utilisateur relit et fusionne (squash). Claude ne fusionne jamais et ne
    pousse jamais sur `main`.
+
+### Conventions de nommage
+
+Commits au format [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/) :
+`<type>(<portée facultative>): <description>`, type en anglais, description en
+français. Le titre de la PR suit le même format, car il peut devenir celui du
+commit sur `main` lors du squash.
+
+| Branche | Types de commit | Usage |
+|---|---|---|
+| `feature/` | `feat` | nouvelle fonctionnalité |
+| `bugfix/` | `fix` | correction |
+| `docs/` | `docs` | documentation seule |
+| `refactor/` | `refactor` | réorganisation, même comportement |
+| `chore/` | `chore`, `test`, `ci`, `build` | configuration, tests, outillage |
+
+Exemple : branche `bugfix/42-arret-moteurs`, commit
+`fix(car): arrête les moteurs quand la liaison se coupe`.
 
 Le dépôt est public : ni secret, ni adresse Bluetooth, ni donnée personnelle.
 
