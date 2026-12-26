@@ -2,12 +2,15 @@
 
 import asyncio
 import sys
+from contextlib import asynccontextmanager
 
 from bleak import BleakClient, BleakScanner
+from bleak.exc import BleakError
 
 LWP3_SERVICE = "00001623-1212-efde-1623-785feabcd123"
 LWP3_CHAR = "00001624-1212-efde-1623-785feabcd123"
 SCAN_TIMEOUT = 30
+CONNECT_ATTEMPTS = 3
 
 # Types de messages
 HUB_PROPERTY, HUB_ATTACHED_IO, PORT_OUTPUT = 0x01, 0x04, 0x81
@@ -65,6 +68,37 @@ def describe(data: bytes) -> str | None:
     if kind == 0x05:
         return f"Erreur du hub : {data.hex(' ')}"
     return None
+
+
+@asynccontextmanager
+async def connect():
+    """Cherche le hub et s'y connecte, en réessayant si la liaison échoue.
+
+    Donne le client connecté, ou None si le hub reste introuvable.
+    """
+    client = None
+    for attempt in range(1, CONNECT_ATTEMPTS + 1):
+        print(f"Recherche du hub ({SCAN_TIMEOUT} s max), appuie sur son bouton vert...")
+        device = await BleakScanner.find_device_by_filter(
+            lambda _, adv: LWP3_SERVICE in adv.service_uuids, timeout=SCAN_TIMEOUT
+        )
+        if device is None:
+            print("Aucun hub LEGO trouvé.")
+            break
+        candidate = BleakClient(device)
+        try:
+            await candidate.connect()
+        except (TimeoutError, BleakError) as error:
+            print(f"Connexion {attempt}/{CONNECT_ATTEMPTS} échouée : {error!r}")
+            continue
+        client = candidate
+        print("Connecté.")
+        break
+    try:
+        yield client
+    finally:
+        if client is not None:
+            await client.disconnect()
 
 
 async def main() -> int:
