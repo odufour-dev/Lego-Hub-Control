@@ -1,0 +1,96 @@
+# Lego Hub Control
+
+Piloter un hub LEGO Technic Move depuis un PC Linux, en Bluetooth, avec Docker.
+
+Le projet est développé avec le hub du set 42239. Il permet aujourd'hui de lire
+l'état du hub, de décrire ses ports et de conduire le modèle au clavier. Un
+tableau de bord web est prévu (voir les
+[milestones](https://github.com/odufour-dev/Lego-Hub-Control/milestones)).
+
+Projet personnel, sans lien avec le groupe LEGO.
+
+## Installation
+
+Testé sous Debian 12. Il faut un PC avec Bluetooth, Docker, Git et Make :
+
+```bash
+sudo apt install docker.io git make bluez
+sudo usermod -aG docker "$USER"   # puis fermer et rouvrir la session
+sudo systemctl enable --now bluetooth
+```
+
+Puis récupérer le projet et construire l'image :
+
+```bash
+git clone https://github.com/odufour-dev/Lego-Hub-Control.git
+cd Lego-Hub-Control
+make build
+```
+
+Python et ses bibliothèques restent dans le conteneur.
+
+## Première connexion
+
+1. Fermer l'application LEGO sur le téléphone : le hub n'accepte qu'une
+   connexion à la fois.
+2. Lancer `make run`.
+3. Appuyer sur le bouton vert du hub : son voyant clignote en blanc.
+
+Le programme affiche les ports, le firmware et la batterie, puis la LED du hub
+passe au rouge, au vert et au bleu. L'appairage se fait tout seul, une fois par
+PC.
+
+## Commandes
+
+| Commande | Effet | Moteurs |
+|---|---|---|
+| `make run` | informations du hub et test de sa LED | non |
+| `make ports` | description détaillée des ports | non |
+| `make motors` | essai des moteurs un par un | **oui** |
+| `make steering` | calibration de la direction | **oui** |
+| `make drive` | conduite au clavier | **oui** |
+
+> **Attention :** avant une commande qui fait tourner les moteurs, poser le
+> modèle sur un support, roues en l'air. `make drive` commence par calibrer la
+> direction ; le modèle peut être posé au sol une fois l'aide des touches
+> affichée.
+
+### Conduite au clavier
+
+| Touche | Action |
+|---|---|
+| haut / bas (maintenir) | avancer / reculer |
+| gauche / droite | braquer d'un cran |
+| `c` | roues droites |
+| `+` / `-` | vitesse |
+| espace | stop |
+| `q` | quitter |
+
+Les moteurs s'arrêtent peu après le relâchement de la touche. L'arrêt en cas de
+sortie de portée Bluetooth n'est pas encore testé : garder le modèle à proximité.
+
+## En cas de problème
+
+- **« Aucun hub LEGO trouvé »** : le hub s'est sans doute éteint. Relancer la
+  commande, puis appuyer sur le bouton vert.
+- **« Connexion 1/5 échouée »** : c'est un blocage occasionnel, le programme
+  réessaie seul. Si le voyant s'éteint, rappuyer sur le bouton vert.
+- **Tous les essais échouent** : supprimer l'appairage, il sera recréé à la
+  connexion suivante. `bluetoothctl devices` donne l'adresse du hub, puis
+  `bluetoothctl remove <adresse>`.
+- **Le hub reste introuvable** : ce diagnostic liste tous les appareils
+  Bluetooth visibles pendant 45 s.
+
+  ```bash
+  docker run --rm -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket lego-hub python scan.py
+  ```
+
+## Contribuer
+
+Le projet suit le GitHub Flow : une issue, une branche, une pull request. Les
+conventions et l'organisation du code sont décrites dans [CLAUDE.md](CLAUDE.md),
+qui sert aussi de contexte à Claude Code.
+
+Pour travailler sur un autre PC, trois choses sont à refaire, car elles ne sont
+pas dans le dépôt : la connexion à GitHub (`gh auth login`, après
+`sudo apt install gh`), l'appairage du hub, et les réglages personnels de Claude.
