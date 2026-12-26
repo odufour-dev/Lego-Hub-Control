@@ -1,0 +1,8 @@
+# Réglages personnels de Claude, propres à chaque PC
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
