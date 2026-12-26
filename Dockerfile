@@ -5,6 +5,6 @@ RUN pip install --no-cache-dir --root-user-action=ignore bleak==3.1.0
 
 ENV PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY hub.py ports.py ./
+COPY hub.py ports.py motors.py ./
 
 CMD ["python", "hub.py"]
