@@ -8,7 +8,16 @@ import pytest
 from fake_hub import FakeHub
 from fast_loop import FastLoop
 
+from car import profiles
 from lego_hub import connection
+
+
+@pytest.fixture(autouse=True)
+def profile_file(monkeypatch, tmp_path):
+    """Fichier de profils vide : les tests ne dépendent pas de ceux de l'utilisateur."""
+    path = tmp_path / "voitures.json"
+    monkeypatch.setattr(profiles, "PATH", path)
+    return path
 
 
 @pytest.fixture

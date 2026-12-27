@@ -1,23 +1,16 @@
 """Conduite de la voiture depuis sa page, en plus du tableau de bord."""
 
 import asyncio
+from dataclasses import asdict
 
 from bleak import BleakClient
 
-from car.model import (
-    FORWARD_SIGN,
-    PROPULSION,
-    RIGHT_SIGN,
-    SPEED,
-    SPEED_MAX,
-    SPEED_MIN,
-    SPEED_STEP,
-    STEER_LIMIT,
-    STEERING,
-)
+from car.profiles import LIGHTS, SPEED_STEP, Garage
 from car.steering import POWER as STEERING_POWER
 from car.steering import Steering
 from dashboard.session import CONNECTED, ORDER_LIFETIME, Session
+from lego_hub.connection import send
+from lego_hub.protocol import set_power
 
 PAGE = "/voiture"  # adresse de la page
 
@@ -34,37 +27,46 @@ class CarSession(Session):
     Une seule page à la fois commande les moteurs : la dernière utilisée.
     """
 
-    def __init__(self, on_change):
+    def __init__(self, on_change, garage: Garage | None = None):
         super().__init__(on_change)
+        self.garage = garage or Garage()
+        # réponse à la dernière demande sur les profils : son numéro, et l'erreur
+        self.reply: dict = {"id": None, "error": None}
         self.driving = False  # vrai si la page de la voiture a la main
-        self._stopping = False  # moteurs à arrêter, après un changement de page
+        self._stopping = False  # moteurs à arrêter : changement de page ou de profil
+        self._held: set[int] = set()  # moteurs tenus à une position, sans puissance fixe
         self._reset()
 
     def _reset(self) -> None:
         # le zéro de la direction peut changer quand le hub s'éteint : recalibrer
         # à chaque liaison
-        self.steering = Steering()
+        self._held = set()
+        self.steering = Steering(self.garage.active)
         self.calibration = NEEDED
         self.steer: int | None = 0  # dernier braquage transmis, None si inconnu
         self._wanted = (0, 0, 0.0)  # puissance, braquage, échéance
         self._nudge_wanted = (0, 0.0)  # puissance, échéance
 
     def snapshot(self) -> dict:
-        power = self.powers.get(PROPULSION[0], 0) if self.driving else 0
+        profile = self.garage.active
+        forward = profile.propulsion_power(1)[profile.propulsion[0]]
+        power = self.powers.get(profile.propulsion[0], 0) if self.driving else 0
         return super().snapshot() | {
             "car": {
                 "present": self._present(),
                 "calibration": self.calibration,
-                "power": power * FORWARD_SIGN,
-                "speed": {
-                    "start": SPEED, "min": SPEED_MIN, "max": SPEED_MAX, "step": SPEED_STEP
-                },  # fmt: skip
+                "power": power * forward,
+                "speed_step": SPEED_STEP,
+                "lights": LIGHTS,
+                "active": profile.name,
+                "profiles": [asdict(item) for item in self.garage.profiles.values()],
+                "reply": self.reply,
             },
         }
 
     def _present(self) -> bool:
         """Vrai si le hub a bien les moteurs de la voiture."""
-        return all(map(self._is_motor, (*PROPULSION, STEERING)))
+        return all(map(self._is_motor, (*self.garage.active.propulsion, self.garage.active.steering)))
 
     def handle(self, order: dict) -> None:
         action = order.get("action")
@@ -83,6 +85,8 @@ class CarSession(Session):
             self.order_nudge(order.get("steer"))
         elif action == "center":
             self.order_center()
+        elif action in ("select_profile", "save_profile", "delete_profile"):
+            self._change_profiles(action, order)
         elif action == "drive":
             self.order_drive(order.get("direction"), order.get("steer"), order.get("speed"))
 
@@ -91,6 +95,10 @@ class CarSession(Session):
         if page not in ("/", PAGE) or self.driving == (page == PAGE):
             return
         self.driving = page == PAGE
+        self._stop_all()
+
+    def _stop_all(self) -> None:
+        """Annule tous les ordres, et arrête ce qui bouge encore."""
         self._orders.clear()
         self._wanted = (0, 0, 0.0)
         self._nudge_wanted = (0, 0.0)
@@ -98,6 +106,32 @@ class CarSession(Session):
         self.steer = None
         self._stopping = True
         self._ordered.set()
+
+    def _change_profiles(self, action: str, order: dict) -> None:
+        """Choisit, enregistre ou supprime un profil. La voiture s'arrête d'abord."""
+        before, error = self.garage.active, None
+        name = order.get("name")
+        try:
+            if self.calibration in BUSY:
+                raise ValueError("Attends la fin de la calibration.")
+            if action == "select_profile":
+                self.garage.select(name)
+            elif action == "save_profile":
+                self.garage.save(name, order.get("profile"))
+            else:
+                self.garage.delete(name)
+        except ValueError as problem:
+            error = str(problem)
+        self.reply = {"id": order.get("id"), "error": error}
+        after = self.garage.active
+        if after != before:
+            self._stop_all()
+            edited = action == "save_profile" and name == before.name
+            same_steering = (after.steering, after.steer_half) == (before.steering, before.steer_half)
+            if not (edited and same_steering):  # autre voiture, ou autre direction
+                self.calibration = NEEDED
+                self.steering = Steering(after)
+        self._on_change()
 
     def order_calibration(self, state: str) -> None:
         """Commence une calibration, automatique (RUNNING) ou à la main (PREPARING)."""
@@ -112,7 +146,7 @@ class CarSession(Session):
         """Tourne la direction à droite (1) ou à gauche (-1), pour un court délai."""
         if type(steer) is int and abs(steer) <= 1 and self.calibration == MANUAL:
             deadline = asyncio.get_running_loop().time() + ORDER_LIFETIME
-            self._nudge_wanted = (steer * RIGHT_SIGN * STEERING_POWER, deadline)
+            self._nudge_wanted = (steer * self.garage.active.right_sign * STEERING_POWER, deadline)
             self._ordered.set()
 
     def order_center(self) -> None:
@@ -129,11 +163,12 @@ class CarSession(Session):
         """
         if any(type(value) is not int for value in (direction, steer, speed)):
             return
-        if abs(direction) > 1 or abs(steer) > 1 or not SPEED_MIN <= speed <= SPEED_MAX:
+        profile = self.garage.active
+        if abs(direction) > 1 or abs(steer) > 1 or not profile.speed_min <= speed <= profile.speed_max:
             return
         if self.status == CONNECTED and self.calibration == READY:
             deadline = asyncio.get_running_loop().time() + ORDER_LIFETIME
-            self._wanted = (direction * speed * FORWARD_SIGN, steer, deadline)
+            self._wanted = (direction * speed, steer, deadline)
             self._ordered.set()
 
     def _set(self, status: str) -> None:
@@ -147,36 +182,36 @@ class CarSession(Session):
 
     async def _apply_motors(self, client: BleakClient) -> None:
         now = asyncio.get_running_loop().time()
+        profile = self.garage.active
         if self._stopping:
             self._stopping = False
             for port in list(self.powers):
                 await self._set_power(client, port, 0)
-            if self.steering.client and not self.driving:
-                await self.steering.release()  # peut être en train de braquer
+            while self._held:  # peut être en train de braquer
+                await send(client, set_power(self._held.pop(), 0))
         if self.calibration in BUSY:  # à finir même si la page a changé
-            for port in PROPULSION:
+            for port in (*profile.propulsion, profile.steering):
                 await self._set_power(client, port, 0)
-            await self._set_power(client, STEERING, 0)
             await self._calibrate(client)
             self._on_change()
         elif not self.driving:
             await super()._apply_motors(client)
         elif self.calibration == MANUAL:
             power, deadline = self._nudge_wanted
-            await self._set_power(client, STEERING, power if now < deadline else 0)
+            await self._set_power(client, profile.steering, power if now < deadline else 0)
         elif self.calibration == READY:
             power, steer, deadline = self._wanted
-            for port in PROPULSION:  # liés mécaniquement : toujours la même consigne
-                await self._set_power(client, port, power if now < deadline else 0)
+            power = power if now < deadline else 0
+            for port, value in profile.propulsion_power(power).items():
+                await self._set_power(client, port, value)
             if deadline and steer != self.steer:
                 self.steer = steer
-                self.powers.setdefault(STEERING, 0)  # à relâcher en fin de liaison
-                await self.steering.turn(steer * STEER_LIMIT * RIGHT_SIGN)
+                await self._turn(steer * profile.steer_limit / 100 * profile.right_sign)
 
     async def _calibrate(self, client: BleakClient) -> None:
         """Exécute l'étape de calibration en cours."""
         self.steering.client = client
-        self.powers.setdefault(STEERING, 0)  # à relâcher en fin de liaison
+        self.powers.setdefault(self.steering.port, 0)  # à relâcher en fin de liaison
         self.steer = 0
         if self.calibration == PREPARING:
             await self.steering.release()  # pour pouvoir aussi tourner les roues à la main
@@ -188,5 +223,9 @@ class CarSession(Session):
         elif not await self.steering.calibrate():
             self.calibration = FAILED
             return
-        await self.steering.turn(0)
+        await self._turn(0)
         self.calibration = READY
+
+    async def _turn(self, ratio: float) -> None:
+        self._held.add(self.steering.port)
+        await self.steering.turn(ratio)

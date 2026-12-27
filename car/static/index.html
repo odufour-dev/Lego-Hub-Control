@@ -10,7 +10,7 @@
 </head>
 <body>
   <header>
-    <h1>Voiture</h1>
+    <h1 id="name">Voiture</h1>
     <nav id="pages" aria-label="Pages"></nav>
     <p id="status" role="status" data-status="offline">Chargement…</p>
     <button id="toggle" type="button" disabled>Connecter</button>
@@ -49,8 +49,46 @@
       <p class="note">Au clavier : flèches ou ZQSD pour conduire, <kbd>+</kbd> et <kbd>−</kbd> pour la
         vitesse, espace pour s'arrêter. Relâcher arrête la voiture et redresse les roues.</p>
     </section>
+    <section>
+      <details id="settings">
+        <summary>Réglages de la voiture</summary>
+        <p><label>Profil actif <select id="profile"></select></label></p>
+        <form id="settings-form">
+          <label>Nom <input name="name" required maxlength="40"></label>
+          <fieldset>
+            <legend>Propulsion</legend>
+            <label>Moteur <select name="motor1"></select></label>
+            <label>Second moteur <select name="motor2"></select></label>
+            <label><input type="checkbox" name="opposite"> Moteurs en sens opposés</label>
+            <label><input type="checkbox" name="reversed"> Inverser la marche avant</label>
+          </fieldset>
+          <fieldset>
+            <legend>Direction</legend>
+            <label>Moteur <select name="steering"></select></label>
+            <label><input type="checkbox" name="steering_reversed"> Inverser gauche et droite</label>
+            <label>Amplitude du braquage (%) <input name="steer_limit" type="number" min="10" max="100" required></label>
+            <label>Demi-course (degrés) <input name="steer_half" type="number" min="10" max="720" required></label>
+            <p class="note">La demi-course ne sert qu'à la calibration à la main.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Vitesse (%)</legend>
+            <label>Basse <input name="speed_min" type="number" min="0" max="100" required></label>
+            <label>Au départ <input name="speed_start" type="number" min="0" max="100" required></label>
+            <label>Haute <input name="speed_max" type="number" min="0" max="100" required></label>
+          </fieldset>
+          <fieldset id="settings-lights"><legend>LED</legend></fieldset>
+          <p id="settings-message" role="status"></p>
+          <div class="actions">
+            <button>Enregistrer</button>
+            <button id="settings-new" type="button" class="outline">Enregistrer comme nouveau profil</button>
+            <button id="settings-delete" type="button" class="outline">Supprimer ce profil</button>
+          </div>
+        </form>
+      </details>
+    </section>
   </main>
   <script src="/static/link.js"></script>
+  <script src="/voiture/static/profiles.js"></script>
   <script src="/voiture/static/car.js"></script>
 </body>
 </html>

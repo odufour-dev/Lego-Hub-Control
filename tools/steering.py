@@ -3,12 +3,13 @@
 import asyncio
 import sys
 
+from car.profiles import Garage
 from car.steering import Steering
 from lego_hub.connection import connect
 
 
 async def main() -> int:
-    steering = Steering()
+    steering = Steering(Garage().active)
     async with connect(steering.on_notify) as client:
         if client is None:
             return 1

@@ -1,11 +1,12 @@
 import pytest
 
+from car.profiles import Profile
 from car.steering import Steering
 from lego_hub.connection import connect
 
 
 async def calibrate():
-    steering = Steering()
+    steering = Steering(Profile())
     async with connect(steering.on_notify) as client:
         steering.client = client
         return await steering.calibrate(), steering

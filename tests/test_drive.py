@@ -5,10 +5,11 @@ import signal
 import pytest
 
 from car import drive
-from car.model import FORWARD_SIGN, PROPULSION, STEERING
+from car.profiles import SPEED_STEP, Profile
 
 UP, DOWN, RIGHT, LEFT = b"\x1b[A", b"\x1b[B", b"\x1b[C", b"\x1b[D"
-FORWARD = drive.SPEED * FORWARD_SIGN
+PROPULSION, STEERING, SPEED = Profile().propulsion, Profile().steering, Profile().speed_start
+FORWARD = -SPEED  # le sens + de ses moteurs fait reculer
 
 
 @pytest.fixture
@@ -76,7 +77,7 @@ def test_moteurs_couples_toujours_ensemble(hub, driving, keyboard):
     assert driving(scenario) == 0
     first, second = (hub.motor_history(port) for port in PROPULSION)
     assert first == second
-    faster = (drive.SPEED + drive.SPEED_STEP) * FORWARD_SIGN
+    faster = -(SPEED + SPEED_STEP)
     assert {FORWARD, -faster, 0} <= set(first)
     assert hub.stopped
 

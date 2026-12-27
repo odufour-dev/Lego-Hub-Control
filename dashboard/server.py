@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from aiohttp import WSCloseCode, WSMsgType, web
@@ -94,7 +95,7 @@ async def close_pages(app: web.Application) -> None:
 
 def create_app(
     port: int = PORT,
-    session: type[Session] = Session,
+    session: Callable[[Callable[[], None]], Session] = Session,
     extra_pages: dict[str, tuple[str, Path]] | None = None,
 ) -> web.Application:
     """`extra_pages` : pages d'une application, par adresse, avec leur titre et leur dossier.

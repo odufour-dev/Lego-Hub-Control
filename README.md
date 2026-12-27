@@ -108,6 +108,18 @@ Des boutons à l'écran font la même chose. Relâcher arrête la voiture et red
 les roues. La voiture s'arrête aussi en une demi-seconde environ si la page se
 ferme ou se fige.
 
+#### Adapter la page à une autre voiture
+
+« Réglages de la voiture », en bas de la page, contient les profils : moteurs de
+propulsion et de direction, sens, vitesses, LED. Le profil « Batmobile » est
+celui du set 42239. « Enregistrer comme nouveau profil » part des valeurs
+affichées. Changer de profil arrête la voiture et demande une nouvelle
+calibration.
+
+Les profils sont enregistrés dans `profils/voitures.json`, à commiter pour les
+retrouver sur un autre PC. `make drive` et `make steering` utilisent le profil
+actif. Les engins à chenilles ne sont pas pris en charge.
+
 ### Conduite au clavier, dans le terminal
 
 | Touche | Action |

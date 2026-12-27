@@ -48,7 +48,9 @@ Quatre familles à ne pas mélanger :
   contrôle, car la page commande les moteurs. Un ordre de moteur expire en 0,5 s
   s'il n'est pas renouvelé : une page fermée ou figée ne laisse rien tourner ;
 - **application** (`car/`) : propre au modèle, comme les moteurs couplés et la
-  direction. Câblage et sens de marche sont dans `model.py`. `server.py` lance le
+  direction. Câblage, sens de marche et limites forment un profil
+  (`profiles.py`), enregistré dans `profils/voitures.json` et modifiable depuis
+  la page : ne pas écrire ces valeurs ailleurs. `server.py` lance le
   tableau de bord en y ajoutant la page voiture (`session.py`, `static/`). Une
   seule page à la fois commande les moteurs. `dashboard/` n'importe rien de
   `car/` ;
