@@ -15,7 +15,7 @@ test:
 # Tableau de bord, accessible seulement depuis ce PC. Les moteurs ne tournent
 # que sur ordre donné dans la page.
 dashboard: build
-	docker run --rm -it -p 127.0.0.1:8000:8000 -v $(DBUS):$(DBUS) $(IMAGE) python -m car.dashboard
+	docker run --rm -it -p 127.0.0.1:8000:8000 -v $(DBUS):$(DBUS) $(IMAGE) python -m dashboard.server
 
 # Application (fait tourner les moteurs)
 drive: build

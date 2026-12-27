@@ -17,7 +17,7 @@ def browse(hub):
     def play(scenario):
         async def visit():
             port = unused_port()
-            server = TestServer(create_app(port, linked=(PROPULSION,)), host="127.0.0.1", port=port)
+            server = TestServer(create_app(port), host="127.0.0.1", port=port)
             async with TestClient(server) as browser:
                 async with asyncio.timeout(10):
                     await scenario(browser)
@@ -191,12 +191,13 @@ def command(hub, browse):
     return play
 
 
-async def turn(page, port, power, duration=0.0):
+async def turn(page, ports, power, duration=0.0):
     """Maintient un bouton : l'ordre est renouvelé pendant `duration`."""
+    ports = [ports] if isinstance(ports, int) else ports
     clock = asyncio.get_running_loop().time
     end = clock() + duration
     while True:
-        await page.send_json({"action": "motor", "port": port, "power": power})
+        await page.send_json({"action": "motor", "ports": ports, "power": power})
         await asyncio.sleep(0.1)
         if clock() >= end:
             return
@@ -234,20 +235,127 @@ def test_page_fermee_arrete_le_moteur(hub, browse):
     browse(scenario)
 
 
-@pytest.mark.parametrize("port", PROPULSION)
-def test_moteurs_lies_toujours_ensemble(hub, command, port):
+async def couple(page, ports=PROPULSION, opposite=False):
+    await page.send_json({"action": "couple", "ports": ports, "opposite": opposite})
+    await wait_for_motors(page, [*ports])
+
+
+async def wait_for_motors(page, *groups):
+    """Attend que ces groupes de ports aient chacun leur panneau."""
+    while True:
+        motors = (await page.receive_json())["motors"]
+        if all(list(group) in [motor["ports"] for motor in motors] for group in groups):
+            return motors
+
+
+def test_un_panneau_par_moteur_au_depart(command):
     async def scenario(page):
-        await turn(page, port, 25)
+        motors = await wait_for_motors(page, [0x32], [0x33], [STEERING])
+        assert len(motors) == 3
+
+    command(scenario)
+
+
+@pytest.mark.parametrize("opposite, second", [(False, [100, 0]), (True, [-100, 0])])
+def test_moteurs_couples(hub, command, opposite, second):
+    async def scenario(page):
+        await couple(page, opposite=opposite)
+        await turn(page, PROPULSION, 100)
         await asyncio.sleep(ORDER_LIFETIME + 0.1)
-        first, second = (hub.motor_history(p) for p in PROPULSION)
-        assert first == second == [25, 0]
+        assert hub.motor_history(PROPULSION[0]) == [100, 0]
+        assert hub.motor_history(PROPULSION[1]) == second
+
+    command(scenario)
+
+
+def test_decoupler_arrete_puis_separe(hub, command):
+    async def scenario(page):
+        await couple(page)
+        await turn(page, PROPULSION, 25)
+        await page.send_json({"action": "uncouple", "port": PROPULSION[1]})
+        await wait_for_motors(page, [0x32], [0x33])
+        await asyncio.sleep(0.1)  # bien avant l'échéance de l'ordre
+        assert [hub.motor_history(p) for p in PROPULSION] == [[25, 0], [25, 0]]
+        await turn(page, PROPULSION[1], 25)
+        assert hub.motor_history(PROPULSION[0]) == [25, 0]
+
+    command(scenario)
+
+
+@pytest.mark.parametrize("couples", [True, False])
+def test_ignore_un_ordre_donne_avant_un_changement_de_couplage(hub, command, couples):
+    async def scenario(page):
+        if couples:
+            await couple(page)
+        await turn(page, PROPULSION if couples else PROPULSION[0], 25)
+        # l'ordre part avant que la page n'ait appris le changement
+        change = {"action": "uncouple", "port": PROPULSION[0]} if couples else {
+            "action": "couple", "ports": PROPULSION, "opposite": False
+        }  # fmt: skip
+        await page.send_json(change)
+        await turn(page, PROPULSION if couples else PROPULSION[0], 25)
+        assert hub.motor_history(PROPULSION[0]) == [25, 0]
+        assert hub.motor_history(PROPULSION[1]) == ([25, 0] if couples else [])
+
+    command(scenario)
+
+
+def test_coupler_arrete_un_moteur_lance(hub, command):
+    async def scenario(page):
+        await turn(page, PROPULSION[0], 25)
+        await couple(page)
+        await asyncio.sleep(0.1)
+        assert hub.motor_history(*PROPULSION) == [25, 0]
+
+    command(scenario)
+
+
+def test_couplage_garde_apres_une_liaison_perdue(hub, command):
+    async def scenario(page):
+        await couple(page)
+        hub.link.drop()
+        await wait_for(page, "lost")
+        await page.send_json({"action": "connect"})
+        await wait_for_motors(page, PROPULSION, [STEERING])
+
+    command(scenario)
+
+
+def test_ne_fait_pas_tourner_un_moteur_sans_son_partenaire(hub, command):
+    async def scenario(page):
+        await couple(page)
+        hub.link._reply(0x04, PROPULSION[1], 0)  # débranché
+        while (await wait_for_motors(page, PROPULSION))[0]["ready"]:
+            pass
+        await turn(page, PROPULSION, 25)
+        assert hub.history == []
+
+    command(scenario)
+
+
+def test_refuse_les_couplages_invalides(command):
+    async def scenario(page):
+        await couple(page)
+        for ports, opposite in (
+            ([0x33, 0x34], False), ([0x34, 0x34], False), ([0x34, 0x3F], False),
+            ([0x34], False), (None, False), (["a", []], False), ([0x34, 0x99], None),
+        ):  # fmt: skip
+            await page.send_json({"action": "couple", "ports": ports, "opposite": opposite})
+        for port in (STEERING, None, [], True):
+            await page.send_json({"action": "uncouple", "port": port})
+        await asyncio.sleep(0.2)
+        await page.send_json({"action": "led", "color": 3})
+        while (state := await page.receive_json())["led"] != {"color": 3}:
+            pass
+        assert [motor["ports"] for motor in state["motors"]] == [[0x32, 0x33], [0x34]]
 
     command(scenario)
 
 
 def test_deconnexion_arrete_les_moteurs_avant_de_couper(hub, command):
     async def scenario(page):
-        await turn(page, PROPULSION[0], 25)
+        await couple(page)
+        await turn(page, PROPULSION, 25)
         await page.send_json({"action": "disconnect"})
         await wait_for(page, "disconnected")
         assert [hub.motor_history(p) for p in PROPULSION] == [[25, 0], [25, 0]]
@@ -297,12 +405,13 @@ def test_un_ordre_ne_survit_pas_a_la_liaison(hub, command):
 
 def test_refuse_les_ordres_invalides(hub, command):
     async def scenario(page):
-        for port, power in (
-            (STEERING, MAX_POWER + 1), (STEERING, -MAX_POWER - 1), (STEERING, "25"),
-            (STEERING, 2.5), (STEERING, True), (STEERING, None),
-            (0x3F, 25), (0x99, 25), ([], 25), (None, 25),
+        for ports, power in (
+            ([STEERING], MAX_POWER + 1), ([STEERING], -MAX_POWER - 1), ([STEERING], "25"),
+            ([STEERING], 2.5), ([STEERING], True), ([STEERING], None),
+            ([0x3F], 25), ([0x99], 25), ([], 25), (None, 25), ([[]], 25), (STEERING, 25),
+            (PROPULSION, 25),
         ):  # fmt: skip
-            await page.send_json({"action": "motor", "port": port, "power": power})
+            await page.send_json({"action": "motor", "ports": ports, "power": power})
         for color in (-1, 11, "9", True, None, []):
             await page.send_json({"action": "led", "color": color})
         await asyncio.sleep(0.2)

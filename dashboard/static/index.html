@@ -32,17 +32,24 @@
         L'inclinaison est déduite de l'accélération : elle est fiable quand le hub
         ne subit pas de secousse.</p>
     </section>
-    <section id="controls" hidden>
-      <h2>Commandes</h2>
-      <div id="motors-block">
-        <p class="note">Roues en l'air pour les essais. Un moteur tourne tant que son bouton est maintenu.</p>
-        <label class="power">Puissance
-          <input id="power" type="range" min="10" max="50" step="5" value="25">
-          <output id="power-value" for="power"></output>
-        </label>
-        <ul id="motors"></ul>
-      </div>
-      <div id="led" role="group" aria-label="Couleur de la LED du hub"></div>
+    <section id="motors" hidden>
+      <h2>Moteurs</h2>
+      <p class="note">Roues en l'air pour les essais. Coupler d'abord les moteurs
+        liés mécaniquement. Un moteur tourne tant que son bouton est maintenu.</p>
+      <div id="panels"></div>
+      <form id="coupling">
+        <label>Coupler <select id="first"></select></label>
+        <label>et <select id="second"></select></label>
+        <label>en <select id="opposite">
+          <option value="">même sens</option>
+          <option value="1">sens opposés</option>
+        </select></label>
+        <button>Coupler</button>
+      </form>
+    </section>
+    <section id="led" hidden>
+      <h2>LED du hub</h2>
+      <div id="colors"></div>
     </section>
     <section id="ports" hidden>
       <h2>Ports <span id="count"></span></h2>

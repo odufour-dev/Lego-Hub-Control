@@ -1,7 +1,7 @@
 """Connexion au hub pilotée depuis le tableau de bord."""
 
 import asyncio
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from contextlib import suppress
 
 from bleak import BleakClient
@@ -39,7 +39,7 @@ MEASURED = {ACCELEROMETER, GYROSCOPE, TEMPERATURE}
 PERIOD = 0.1  # secondes entre deux lectures
 BATTERY_PERIOD = 30  # secondes entre deux lectures de la batterie
 
-MAX_POWER = 50  # %
+MAX_POWER = 100  # %
 # Un moteur s'arrête si la page ne renouvelle pas son ordre dans ce délai : elle
 # peut se fermer ou se figer pendant qu'il tourne.
 ORDER_LIFETIME = 0.5  # secondes
@@ -49,14 +49,16 @@ ORDER_CHECK = 0.05  # secondes
 class Session:
     """Une seule liaison avec le hub, partagée par toutes les pages ouvertes."""
 
-    def __init__(self, on_change: Callable[[], None], linked: Iterable[tuple[int, ...]] = ()):
+    def __init__(self, on_change: Callable[[], None]):
         self.status = DISCONNECTED
         self.ports: dict[int, int] = {}  # port -> type d'appareil
         self.battery: int | None = None
         self.values: dict[int, tuple[int, ...]] = {}  # type d'appareil -> mesures
         self.powers: dict[int, int] = {}  # port -> dernière puissance envoyée
         self.led: int | None = None  # dernière couleur envoyée
-        self._linked = tuple(linked)  # ports à toujours commander ensemble
+        # (port, port, sens opposés) : gardé tant que le serveur tourne, car une
+        # liaison perdue ne doit pas séparer deux moteurs liés mécaniquement
+        self._couplings: list[tuple[int, int, bool]] = []
         self._orders: dict[int, tuple[int, float]] = {}  # port -> puissance, échéance
         self._led_order: int | None = None
         self._ordered = asyncio.Event()
@@ -72,8 +74,13 @@ class Session:
             ],
             "telemetry": self._telemetry(),
             "motors": [
-                {"ports": group, "power": self.powers.get(group[0], 0)}
-                for group in sorted({self._group(p) for p in self.ports if self._is_motor(p)})
+                {
+                    "ports": list(group),
+                    "opposite": -1 in group.values(),
+                    "power": self.powers.get(min(group), 0),
+                    "ready": all(map(self._is_motor, group)),
+                }
+                for group in self._groups()
             ],
             "led": {"color": self.led} if self._led_port() is not None else None,
         }
@@ -81,22 +88,64 @@ class Session:
     def _is_motor(self, port: int) -> bool:
         return self.ports.get(port) in MOTORS
 
-    def _group(self, port: int) -> tuple[int, ...]:
-        """Le port et ceux qui lui sont liés mécaniquement."""
-        return next((group for group in self._linked if port in group), (port,))
+    def _group(self, port: int) -> dict[int, int]:
+        """Sens (1 ou -1) du moteur et de celui qui lui est couplé, par port."""
+        for first, second, opposite in self._couplings:
+            if port in (first, second):
+                return {first: 1, second: -1 if opposite else 1}
+        return {port: 1}
+
+    def _groups(self) -> list[dict[int, int]]:
+        motors = filter(self._is_motor, self.ports)
+        groups = {min(group): group for group in map(self._group, motors)}
+        return [groups[first] for first in sorted(groups)]
+
+    def couple(self, ports: object, opposite: object) -> None:
+        """Commande désormais deux moteurs ensemble."""
+        if type(ports) is not list or type(opposite) is not bool:
+            return
+        if len(ports) != 2 or any(type(port) is not int for port in ports):
+            return
+        first, second = sorted(ports)
+        free = all(self._is_motor(p) and len(self._group(p)) == 1 for p in ports)
+        if first != second and free:
+            self._couplings.append((first, second, opposite))
+            self._halt(first, second)
+
+    def uncouple(self, port: object) -> None:
+        for coupling in self._couplings:
+            if type(port) is int and port in coupling[:2]:
+                self._couplings.remove(coupling)
+                self._halt(*coupling[:2])
+                return
+
+    def _halt(self, *ports: int) -> None:
+        """Annule les ordres en cours : ils valaient pour l'ancien couplage."""
+        for port in ports:
+            if port in self._orders:
+                self._orders[port] = (0, 0)
+        self._ordered.set()
+        self._on_change()
 
     def _led_port(self) -> int | None:
         return next((p for p, device in self.ports.items() if device == LED_DEVICE), None)
 
-    def order_motor(self, port: object, power: object) -> None:
-        """Fait tourner un moteur, et ceux qui lui sont liés, pour un court délai."""
-        if type(port) is not int or type(power) is not int or abs(power) > MAX_POWER:
+    def order_motor(self, ports: object, power: object) -> None:
+        """Fait tourner un moteur, et celui qui lui est couplé, pour un court délai.
+
+        `power` vaut pour le premier port du couple ; l'autre suit son sens.
+        """
+        if type(power) is not int or abs(power) > MAX_POWER:
             return
-        group = self._group(port)
+        if type(ports) is not list or not ports or type(ports[0]) is not int:
+            return
+        group = self._group(ports[0])
+        if ports != list(group):
+            return  # ordre donné avant un changement de couplage
         if self.status != CONNECTED or not all(map(self._is_motor, group)):
             return
         deadline = asyncio.get_running_loop().time() + ORDER_LIFETIME
-        self._orders.update(dict.fromkeys(group, (power, deadline)))
+        self._orders.update({p: (power * sign, deadline) for p, sign in group.items()})
         self._ordered.set()
 
     def order_led(self, color: object) -> None:
