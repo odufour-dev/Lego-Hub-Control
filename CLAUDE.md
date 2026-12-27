@@ -30,6 +30,8 @@ utilise le BlueZ de l'hôte par le socket D-Bus.
   l'utilisateur et la confirmation que les roues sont en l'air.
 - Tout code qui démarre un moteur l'arrête dans un `finally`.
 - Les ports `0x32` et `0x33` sont liés mécaniquement : toujours la même consigne.
+  Le tableau de bord, générique, ne l'impose pas : les y coupler avant de les
+  faire tourner.
 - Commencer à faible puissance (25 %) et sur une durée courte.
 - L'utilisateur doit appuyer sur le bouton vert du hub : lancer d'abord
   l'écoute, le prévenir ensuite, et prévoir un délai large.
@@ -46,8 +48,7 @@ Quatre familles à ne pas mélanger :
   contrôle, car la page commande les moteurs. Un ordre de moteur expire en 0,5 s
   s'il n'est pas renouvelé : une page fermée ou figée ne laisse rien tourner ;
 - **application** (`car/`) : propre au modèle, comme les moteurs couplés et la
-  direction. Câblage et sens de marche sont dans `model.py`. `car/dashboard.py`
-  lance le tableau de bord en lui indiquant les moteurs liés ;
+  direction. Câblage et sens de marche sont dans `model.py` ;
 - **outils** (`tools/`) : test et debug, à conserver.
 
 `tests/` contient les tests automatiques, lancés aussi sur chaque PR. Le hub

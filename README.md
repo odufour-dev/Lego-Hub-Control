@@ -66,9 +66,17 @@ que depuis ce PC. Elle affiche l'état de la liaison, les ports du hub et ses me
 en direct : batterie, température, rotation, inclinaison et accélération.
 Survoler une courbe donne les valeurs passées.
 
-Elle commande aussi les moteurs et la LED du hub. Un moteur tourne tant que son
-bouton est maintenu, à 50 % de puissance au plus. Il s'arrête en une demi-seconde
-environ si la page se ferme ou se fige. Garder les roues en l'air pour les essais.
+Elle commande aussi la LED du hub et les moteurs, avec un panneau par moteur :
+puissance de 0 à 100 %, sens, et bouton à maintenir pour tourner. Le moteur
+s'arrête en une demi-seconde environ si la page se ferme ou se fige.
+
+Deux moteurs peuvent être couplés, dans le même sens ou en sens opposés. Le
+couplage est à refaire à chaque lancement de `make dashboard`.
+
+> **Attention :** sur le set 42239, les moteurs `0x32` et `0x33` sont liés
+> mécaniquement. Les coupler dans le même sens avant de les faire tourner.
+
+Garder les roues en l'air pour les essais.
 
 ### Conduite au clavier
 
