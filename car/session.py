@@ -5,6 +5,7 @@ from dataclasses import asdict
 
 from bleak import BleakClient
 
+from car.lighting import Lighting
 from car.profiles import LIGHTS, SPEED_STEP, Garage
 from car.steering import POWER as STEERING_POWER
 from car.steering import Steering
@@ -33,6 +34,8 @@ class CarSession(Session):
         # réponse à la dernière demande sur les profils : son numéro, et l'erreur
         self.reply: dict = {"id": None, "error": None}
         self.driving = False  # vrai si la page de la voiture a la main
+        self.lighting = Lighting()
+        self._lit: dict[int, int] | None = None  # éclairage demandé par la voiture
         self._stopping = False  # moteurs à arrêter : changement de page ou de profil
         self._held: set[int] = set()  # moteurs tenus à une position, sans puissance fixe
         self._reset()
@@ -40,6 +43,8 @@ class CarSession(Session):
     def _reset(self) -> None:
         # le zéro de la direction peut changer quand le hub s'éteint : recalibrer
         # à chaque liaison
+        self._lit = None
+        self.lighting.halt()
         self._held = set()
         self.steering = Steering(self.garage.active)
         self.calibration = NEEDED
@@ -49,13 +54,14 @@ class CarSession(Session):
 
     def snapshot(self) -> dict:
         profile = self.garage.active
-        forward = profile.propulsion_power(1)[profile.propulsion[0]]
-        power = self.powers.get(profile.propulsion[0], 0) if self.driving else 0
+        rear = [self.lights.get(led, 0) for led in profile.lights_rear]
         return super().snapshot() | {
             "car": {
                 "present": self._present(),
                 "calibration": self.calibration,
-                "power": power * forward,
+                "power": self._forward_power(),
+                "lighting": self.lighting.settings,
+                "rear_now": max(rear, default=0),
                 "speed_step": SPEED_STEP,
                 "lights": LIGHTS,
                 "active": profile.name,
@@ -63,6 +69,12 @@ class CarSession(Session):
                 "reply": self.reply,
             },
         }
+
+    def _forward_power(self) -> int:
+        """Puissance envoyée par la page voiture, positive en marche avant."""
+        profile = self.garage.active
+        port = profile.propulsion[0]
+        return self.powers.get(port, 0) * profile.propulsion_power(1)[port] if self.driving else 0
 
     def _present(self) -> bool:
         """Vrai si le hub a bien les moteurs de la voiture."""
@@ -72,11 +84,13 @@ class CarSession(Session):
         action = order.get("action")
         if action == "control":
             self._take_control(order.get("page"))
-        elif action in ("led", "lights"):
-            super().handle(order)
         elif not self.driving:
-            if self.calibration not in BUSY:
+            if self.calibration not in BUSY or action in ("led", "lights"):
                 super().handle(order)
+        elif action == "lighting":
+            if self.lighting.change(order.get("settings")):
+                self._ordered.set()
+                self._on_change()
         elif action == "calibrate":
             self.order_calibration(RUNNING)
         elif action == "manual":
@@ -95,6 +109,10 @@ class CarSession(Session):
         if page not in ("/", PAGE) or self.driving == (page == PAGE):
             return
         self.driving = page == PAGE
+        if self.driving:
+            self._lit = None  # le tableau de bord a pu changer les LED : tout renvoyer
+        else:
+            self.lighting.halt()
         self._stop_all()
 
     def _stop_all(self) -> None:
@@ -207,6 +225,18 @@ class CarSession(Session):
             if deadline and steer != self.steer:
                 self.steer = steer
                 await self._turn(steer * profile.steer_limit / 100 * profile.right_sign)
+
+    async def _apply_lights(self, client: BleakClient) -> None:
+        # après un passage au tableau de bord, seulement éteindre un signal d'arrêt
+        if self.driving or self._lit is not None:
+            now = asyncio.get_running_loop().time()
+            wanted = self.lighting.wanted(self.garage.active, self._forward_power(), now)
+            if wanted != self._lit:
+                before, self._lit = self._lit or {}, wanted
+                self._lights_order |= {
+                    led: value for led, value in wanted.items() if before.get(led) != value
+                }
+        await super()._apply_lights(client)
 
     async def _calibrate(self, client: BleakClient) -> None:
         """Exécute l'étape de calibration en cours."""

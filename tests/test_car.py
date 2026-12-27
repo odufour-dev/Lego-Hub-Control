@@ -216,7 +216,7 @@ def test_sert_sa_page_et_transmet_les_ordres(hub):
             assert [page["path"] for page in pages] == ["/", PAGE]
             assert "<h1>Hub LEGO" in await (await browser.get("/")).text()
             assert ">Voiture</h1>" in await (await browser.get(PAGE)).text()
-            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", f"{PAGE}/static/profiles.js", "/static/link.js", "/static/style.css"):
+            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", f"{PAGE}/static/profiles.js", f"{PAGE}/static/lighting.js", "/static/link.js", "/static/style.css"):
                 assert (await browser.get(path)).status == 200
             async with browser.ws_connect("/live") as page:
                 await page.send_json({"action": "control", "page": PAGE})
@@ -371,14 +371,103 @@ def test_calibration_finie_avant_de_rendre_les_moteurs(hub, car):
     car(scenario, calibrate=False)
 
 
-def test_led_disponibles_depuis_les_deux_pages(hub, car):
+def lighting(session, **settings):
+    session.handle({"action": "lighting", "settings": settings})
+
+
+def test_phares_et_feux_arriere(hub, car):
     async def scenario(session):
-        session.handle({"action": "lights", "leds": [0], "intensity": 50})
+        lighting(session, front=True, front_intensity=60)
         await asyncio.sleep(0.1)
+        assert hub.lights == [60, 60, 60, 60, 0, 0]
+        lighting(session, rear=True, front=False)
+        await asyncio.sleep(0.1)
+        assert hub.lights == [0, 0, 0, 0, 30, 30]
+
+    car(scenario, calibrate=False)  # possible sans calibrer
+
+
+@pytest.mark.parametrize("allumes, repos", [(False, 0), (True, 30)])
+def test_feux_automatiques(hub, car, allumes, repos):
+    async def scenario(session):
+        lighting(session, rear=allumes)
+        await drive(session, 1, duration=0.3)
+        assert hub.lights[4:] == [repos] * 2  # en marche avant
+        await drive(session, 0)
+        assert hub.lights[4:] == [100] * 2  # à l'arrêt
+        await asyncio.sleep(1)
+        assert hub.lights[4:] == [repos] * 2
+        await drive(session, -1, duration=2)
+        assert hub.lights[4:] == [100] * 2  # en marche arrière
+        await drive(session, 1)
+        assert hub.lights[4:] == [repos] * 2  # repartie
+        await asyncio.sleep(ORDER_LIFETIME + 0.1)  # page figée : l'arrêt est signalé
+        assert hub.lights == [0] * 4 + [100] * 2
+
+    car(scenario)
+
+
+def test_feux_automatiques_coupes(hub, car):
+    async def scenario(session):
+        lighting(session, auto=False)
+        await drive(session, -1)
+        await drive(session, 0)
+        assert hub.lights == [0] * 6
+
+    car(scenario)
+
+
+def test_quitter_la_page_eteint_le_signal_d_arret(hub, car):
+    async def scenario(session):
+        lighting(session, front=True)
+        await drive(session, -1)
         open_page(session, "/")
-        session.handle({"action": "lights", "leds": [1], "intensity": 20})
         await asyncio.sleep(0.1)
-        assert hub.lights == [50, 20, 0, 0, 0, 0]
+        assert hub.lights == [100] * 4 + [0] * 2
+        session.handle({"action": "lights", "leds": [0, 5], "intensity": 20})
+        await asyncio.sleep(1)
+        assert hub.lights == [20, 100, 100, 100, 0, 20]  # le tableau de bord décide
+        open_page(session, PAGE)
+        await asyncio.sleep(0.1)
+        assert hub.lights == [100] * 4 + [0] * 2  # puis la voiture
+
+    car(scenario)
+
+
+def test_led_selon_le_profil(hub, car):
+    async def scenario(session):
+        lighting(session, front=True, rear=True)
+        save_active(session, lights_front=[4], lights_rear=[0, 1])
+        await asyncio.sleep(0.1)
+        assert hub.lights == [30, 30, 0, 0, 100, 0]
+
+    car(scenario)
+
+
+def test_eclairage_retabli_apres_une_liaison_perdue(hub, car):
+    async def scenario(session):
+        lighting(session, front=True)
+        await asyncio.sleep(0.1)
+        hub.link.drop()
+        await until(lambda: session.status == "lost")
+        hub.lights = [0, 0, 0, 0, 70, 0]
+        session.start()
+        await until(lambda: len(session.ports) == len(PORTS))
+        await asyncio.sleep(0.1)
+        assert hub.lights == [100] * 4 + [0] * 2
+
+    car(scenario)
+
+
+def test_refuse_les_reglages_de_lumiere_invalides(hub, car):
+    async def scenario(session):
+        before = dict(session.lighting.settings)
+        for settings in (
+            {"front": 1}, {"front_intensity": True}, {"front_intensity": 101}, {"rear_intensity": 0},
+            {"rear_intensity": 50.5}, {"auto": None}, {"inconnu": True}, {"front": True, "rear": "oui"}, None, [],
+        ):  # fmt: skip
+            session.handle({"action": "lighting", "settings": settings})
+        assert session.lighting.settings == before
 
     car(scenario)
 

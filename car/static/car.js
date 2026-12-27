@@ -94,6 +94,7 @@ function showSpeed({ active, profiles, speed_step }) {
 function show({ status, telemetry, motors = [], car }) {
   const connected = status === "connected";
   if (car) showSpeed(car);
+  showLighting(connected, car);
   showProfiles(car, motors.flatMap(({ ports }) => ports));
   const wasReady = ready;
   ready = connected && car.calibration === "ready";

@@ -36,3 +36,12 @@ fieldset .note { margin: .25rem 0; }
 #settings-message { min-height: 1.5em; margin: 0; color: var(--ok); }
 #settings-message.error { color: var(--erreur); }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+#lighting { margin-bottom: 1rem; }
+.lamp { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 0; }
+.lamp input { flex: 0 1 16rem; min-width: 5rem; accent-color: var(--action); }
+.lamp output { min-width: 3.5rem; font-variant-numeric: tabular-nums; }
+.switch { min-width: 12rem; border: 1px solid var(--discret); background: transparent; color: inherit; text-align: left; }
+.switch::before { content: "○ "; }
+.switch[aria-pressed="true"] { border-color: var(--action); background: var(--action); color: var(--action-texte); }
+.switch[aria-pressed="true"]::before { content: "● "; }

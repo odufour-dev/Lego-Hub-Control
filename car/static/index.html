@@ -50,6 +50,25 @@
       <p class="note">Au clavier : flèches ou ZQSD pour conduire, <kbd>E</kbd> ou <kbd>+</kbd> pour
         accélérer, <kbd>A</kbd> ou <kbd>−</kbd> pour ralentir, espace pour s'arrêter. Relâcher arrête la voiture et redresse les roues.</p>
     </section>
+    <section id="lighting" hidden>
+      <h2>Lumières</h2>
+      <div class="lamp">
+        <button type="button" data-light="front" class="switch">Phares</button>
+        <input type="range" data-light="front_intensity" min="5" max="100" step="5" aria-label="Intensité des phares">
+        <output data-light="front_intensity"></output>
+      </div>
+      <div class="lamp">
+        <button type="button" data-light="rear" class="switch">Feux arrière</button>
+        <input type="range" data-light="rear_intensity" min="5" max="100" step="5" aria-label="Intensité des feux arrière">
+        <output data-light="rear_intensity"></output>
+      </div>
+      <div class="lamp">
+        <button type="button" data-light="auto" class="switch">Feux automatiques</button>
+        <span id="rear-now"></span>
+      </div>
+      <p class="note">Feux automatiques : les feux arrière s'allument à fond pendant une seconde à l'arrêt,
+        et pendant toute la marche arrière.</p>
+    </section>
     <section>
       <details id="settings">
         <summary>Réglages de la voiture</summary>
@@ -90,6 +109,7 @@
   </main>
   <script src="/static/link.js"></script>
   <script src="/voiture/static/profiles.js"></script>
+  <script src="/voiture/static/lighting.js"></script>
   <script src="/voiture/static/car.js"></script>
 </body>
 </html>

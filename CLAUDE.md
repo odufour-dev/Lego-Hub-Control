@@ -51,9 +51,9 @@ Quatre familles à ne pas mélanger :
   direction. Câblage, sens de marche et limites forment un profil
   (`profiles.py`), enregistré dans `profils/voitures.json` et modifiable depuis
   la page : ne pas écrire ces valeurs ailleurs. `server.py` lance le
-  tableau de bord en y ajoutant la page voiture (`session.py`, `static/`). Une
-  seule page à la fois commande les moteurs. `dashboard/` n'importe rien de
-  `car/` ;
+  tableau de bord en y ajoutant la page voiture (`session.py`, `static/`).
+  `lighting.py` décide des LED à allumer. Une seule page à la fois commande les
+  moteurs et les LED. `dashboard/` n'importe rien de `car/` ;
 - **outils** (`tools/`) : test et debug, à conserver.
 
 `tests/` contient les tests automatiques, lancés aussi sur chaque PR. Le hub
