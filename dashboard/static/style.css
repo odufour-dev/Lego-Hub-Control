@@ -94,7 +94,27 @@ figcaption { display: flex; justify-content: space-between; }
 .panel p { margin: 0; color: var(--discret); font-size: .85rem; }
 .panel .line { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .panel output { font-variant-numeric: tabular-nums; }
-.panel input[type="range"] { width: 100%; margin: 0; accent-color: var(--action); }
+.panel .lever {
+  height: 2rem;
+  margin: 0 0 -.5rem;
+  appearance: none;
+  border-radius: .4rem;
+  background:
+    linear-gradient(var(--discret), var(--discret)) center / 2px 100% no-repeat,
+    linear-gradient(var(--trait), var(--trait)) center / 100% .4rem no-repeat;
+  cursor: grab;
+  touch-action: none;
+}
+.panel .lever::-webkit-slider-thumb { appearance: none; width: 1.5rem; height: 2rem; border: 0; border-radius: .4rem; background: var(--action); }
+.panel .lever::-moz-range-thumb { width: 1.5rem; height: 2rem; border: 0; border-radius: .4rem; background: var(--action); }
+.panel .lever.held { cursor: grabbing; }
+.panel .lever.held::-webkit-slider-thumb { background: var(--ok); }
+.panel .lever.held::-moz-range-thumb { background: var(--ok); }
+.panel .lever:disabled { opacity: .5; cursor: default; }
+.panel .lever:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.panel .scale { color: var(--discret); font-size: .75rem; }
+.panel input[type="range"] { width: 100%; }
+.panel label input[type="range"] { margin: 0; accent-color: var(--action); }
 .panel input[type="radio"] { accent-color: var(--action); }
 .panel .run { margin-top: auto; padding: .75rem; touch-action: none; user-select: none; -webkit-user-select: none; }
 .panel .run.held { background: var(--ok); }

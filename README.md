@@ -67,7 +67,9 @@ en direct : batterie, température, rotation, inclinaison et accélération.
 Survoler une courbe donne les valeurs passées.
 
 Elle commande aussi la LED du hub et les moteurs, avec un panneau par moteur :
-puissance de 0 à 100 %, sens, et bouton à maintenir pour tourner. Le moteur
+puissance de 0 à 100 %, sens, et bouton à maintenir pour tourner. Un levier
+règle les deux à la fois : saisir sa poignée au centre, puis la déplacer ; il
+revient au centre et arrête le moteur quand on le lâche. Le moteur
 s'arrête en une demi-seconde environ si la page se ferme ou se fige.
 
 Deux moteurs peuvent être couplés, dans le même sens ou en sens opposés. Le
