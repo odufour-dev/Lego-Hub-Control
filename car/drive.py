@@ -8,13 +8,21 @@ import sys
 import termios
 import tty
 
-from car.model import FORWARD_SIGN, PROPULSION, RIGHT_SIGN
+from car.model import (
+    FORWARD_SIGN,
+    PROPULSION,
+    RIGHT_SIGN,
+    SPEED,
+    SPEED_MAX,
+    SPEED_MIN,
+    SPEED_STEP,
+    STEER_LIMIT,
+)
 from car.steering import Steering
 from lego_hub.connection import connect
 from lego_hub.protocol import set_power
 
-SPEED, SPEED_MIN, SPEED_MAX, SPEED_STEP = 30, 20, 50, 5  # en %
-STEER_STEPS, STEER_LIMIT = 4, 0.85  # crans par côté, part de la demi-course
+STEER_STEPS = 4  # crans par côté
 # Un terminal ne signale pas le relâchement d'une touche : on coupe quand les
 # répétitions cessent. La première tarde (~0,5 s), les suivantes sont rapides.
 FIRST_HOLD, REPEAT_GAP, REPEAT_HOLD = 0.8, 0.15, 0.3

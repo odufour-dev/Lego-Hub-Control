@@ -2,12 +2,15 @@
 
 import asyncio
 
-from car.model import STEERING
+from car.model import STEER_HALF, STEERING
 from lego_hub import connection
 from lego_hub.protocol import ERROR, go_to, position, request_value, set_power, watch_position
 
 POWER = 25  # puissance de recherche des butées, en %
-STALL, MAX_TIME = 0.25, 2.0  # secondes
+# Butée : moins de PROGRESS degrés gagnés en STALL secondes. La position peut y
+# trembler un peu, donc ne pas attendre qu'elle soit parfaitement figée.
+PROGRESS = 3
+STALL, MAX_TIME = 0.4, 4.0  # secondes
 MIN_RANGE = 20  # en degrés : en dessous, la mesure n'est pas crédible
 
 
@@ -32,29 +35,46 @@ class Steering:
     async def find_stop(self, power: int) -> int | None:
         """Avance jusqu'au blocage ; None si aucune butée avant MAX_TIME."""
         clock = asyncio.get_running_loop().time
+        sign = 1 if power > 0 else -1
         start = moved = clock()
-        last = self.position
+        farthest = mark = self.position  # extrême atteint ; dernier progrès net
+        trace = []
         try:
             await self.send(set_power(STEERING, power))
             while clock() - start < MAX_TIME:
                 await asyncio.sleep(0.02)
-                if self.position != last:
-                    last, moved = self.position, clock()
+                if not trace or trace[-1][1] != self.position:
+                    trace.append((clock() - start, self.position))
+                farthest = max(farthest, self.position, key=lambda angle: angle * sign)
+                if (farthest - mark) * sign >= PROGRESS:
+                    mark, moved = farthest, clock()
                 elif clock() - moved > STALL:
-                    return self.position
+                    return farthest
+            steps = trace[:: max(1, len(trace) // 40)]
+            print("Relevé (s : degrés) :", "  ".join(f"{t:.2f}:{angle}" for t, angle in steps))
             return None
         finally:
             await self.release()
 
-    async def calibrate(self) -> bool:
-        await asyncio.sleep(1)
+    async def prepare(self) -> bool:
+        """Demande au hub la position de la direction, sans rien faire bouger."""
         await self.send(watch_position(STEERING))
         await self.send(request_value(STEERING))
         await asyncio.sleep(0.5)
         if self.position is None:
             print("Le hub ne donne pas la position de la direction.")
             return False
+        return True
 
+    def set_center(self) -> None:
+        """Calibration à la main : les roues sont droites en ce moment."""
+        self.center, self.half = self.position, STEER_HALF
+        print(f"Direction : centre {self.center} deg, réglé à la main")
+
+    async def calibrate(self) -> bool:
+        await asyncio.sleep(1)
+        if not await self.prepare():
+            return False
         stops = []
         for power in (POWER, -POWER):
             stop = await self.find_stop(power)

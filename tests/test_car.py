@@ -1,0 +1,290 @@
+"""Mode voiture : la session seule en temps simulé, puis la page servie."""
+
+import asyncio
+
+import pytest
+from aiohttp.test_utils import TestClient, TestServer, unused_port
+from fake_hub import PORTS, PROPULSION, STEERING
+
+from car.model import FORWARD_SIGN, SPEED, SPEED_MAX, SPEED_MIN
+from car.server import OPTIONS
+from car.session import CarSession
+from dashboard.server import create_app
+from dashboard.session import ORDER_LIFETIME
+
+CENTER, RIGHT, LEFT = -121, -41, -201  # d'après les butées du hub simulé
+FORWARD = SPEED * FORWARD_SIGN
+
+
+@pytest.fixture
+def car(hub, run):
+    """Scénario avec une session connectée, calibrée par défaut."""
+
+    def play(scenario, calibrate=True):
+        async def connected():
+            session = CarSession(lambda: None)
+            session.start()
+            try:
+                await until(lambda: len(session.ports) == len(PORTS))
+                if calibrate:
+                    await calibration(session)
+                    hub.history.clear()
+                await scenario(session)
+            finally:
+                await session.stop()
+            assert hub.stopped
+            assert not hub.connected
+
+        run(connected())
+
+    return play
+
+
+async def until(condition):
+    async with asyncio.timeout(20):
+        while not condition():
+            await asyncio.sleep(0.02)
+
+
+async def calibration(session):
+    session.handle({"action": "calibrate"})
+    await until(lambda: session.calibration != "running")
+
+
+async def drive(session, direction=0, steer=0, speed=SPEED, duration=0.1):
+    """Maintient une touche : l'ordre est renouvelé pendant `duration`."""
+    for _ in range(round(duration / 0.1)):
+        session.handle({"action": "drive", "direction": direction, "steer": steer, "speed": speed})
+        await asyncio.sleep(0.1)
+
+
+def test_rien_ne_bouge_avant_la_calibration(hub, car):
+    async def scenario(session):
+        await drive(session, 1, 1)
+        assert session.calibration == "needed"
+        assert hub.history == []
+
+    car(scenario, calibrate=False)
+
+
+def test_calibration_sur_ordre_puis_roues_droites(hub, car):
+    async def scenario(session):
+        await calibration(session)
+        await asyncio.sleep(1)
+        assert session.calibration == "ready"
+        assert hub.positions[STEERING] == CENTER
+        assert hub.motor_history(*PROPULSION) == []
+
+    car(scenario, calibrate=False)
+
+
+def test_calibration_ratee_bloque_la_conduite(hub, car):
+    hub.stops = None
+
+    async def scenario(session):
+        await calibration(session)
+        assert session.calibration == "failed"
+        hub.history.clear()
+        await drive(session, 1)
+        assert hub.history == []
+
+    car(scenario, calibrate=False)
+
+
+def test_propulsion_toujours_ensemble(hub, car):
+    async def scenario(session):
+        await drive(session, 1, duration=2 * ORDER_LIFETIME)
+        await drive(session, -1, speed=SPEED_MAX)
+        await drive(session, 0)
+        first, second = (hub.motor_history(port) for port in PROPULSION)
+        assert first == second == [FORWARD, -SPEED_MAX * FORWARD_SIGN, 0]
+
+    car(scenario)
+
+
+def test_page_figee_arrete_la_propulsion(hub, car):
+    async def scenario(session):
+        await drive(session, 1)
+        await asyncio.sleep(ORDER_LIFETIME + 0.1)  # plus aucun ordre
+        assert [hub.motor_history(port) for port in PROPULSION] == [[FORWARD, 0]] * 2
+
+    car(scenario)
+
+
+def test_braque_puis_redresse(hub, car):
+    async def scenario(session):
+        for steer, target in ((1, RIGHT), (-1, LEFT), (0, CENTER)):
+            await drive(session, 0, steer)
+            await asyncio.sleep(1)
+            assert hub.positions[STEERING] == target
+        assert hub.motor_history(*PROPULSION) == []
+
+    car(scenario)
+
+
+def test_recalibrer_arrete_d_abord_la_voiture(hub, car):
+    async def scenario(session):
+        await drive(session, 1)
+        session.handle({"action": "calibrate"})
+        await drive(session, 1, duration=0.5)  # touche encore enfoncée
+        assert session.calibration == "running"
+        assert hub.motor_history(*PROPULSION) == [FORWARD, FORWARD, 0, 0]
+        await until(lambda: session.calibration == "ready")
+
+    car(scenario)
+
+
+def test_deconnexion_pendant_la_calibration(hub, car):
+    async def scenario(session):
+        session.handle({"action": "calibrate"})
+        await until(lambda: hub.powers[STEERING])
+        await session.stop()
+        assert hub.motor_history(STEERING)[-1] == 0
+
+    car(scenario, calibrate=False)
+
+
+def test_deconnexion_en_roulant(hub, car):
+    async def scenario(session):
+        await drive(session, 1)
+        await session.stop()
+        assert hub.motor_history(*PROPULSION) == [FORWARD, FORWARD, 0, 0]
+
+    car(scenario)
+
+
+def test_recalibrer_apres_une_liaison_perdue(hub, car):
+    async def scenario(session):
+        await drive(session, 1)
+        hub.link.drop()
+        await until(lambda: session.status == "lost")
+        session.start()
+        await until(lambda: len(session.ports) == len(PORTS))
+        hub.history.clear()
+        await drive(session, 1)
+        assert session.calibration == "needed"
+        assert hub.history == []
+
+    car(scenario)
+
+
+def test_refuse_un_hub_sans_les_moteurs_de_la_voiture(hub, car):
+    async def scenario(session):
+        hub.link._reply(0x04, STEERING, 0)  # débranché
+        session.handle({"action": "calibrate"})
+        await asyncio.sleep(0.2)
+        assert session.calibration == "needed"
+        assert hub.history == []
+
+    car(scenario, calibrate=False)
+
+
+def test_refuse_les_ordres_invalides(hub, car):
+    async def scenario(session):
+        for direction, steer, speed in (
+            (2, 0, SPEED), (0, -2, SPEED), (1, 0, SPEED_MAX + 1), (1, 0, SPEED_MIN - 1), (1, 0, -SPEED),
+            (True, 0, SPEED), (1, "1", SPEED), (1, 0, None), (0.5, 0, SPEED), ([], 0, SPEED),
+        ):  # fmt: skip
+            await drive(session, direction, steer, speed)
+        # la commande moteur par moteur n'existe pas ici
+        session.handle({"action": "motor", "ports": [0x32], "power": 25, "inverted": False})
+        session.handle({})
+        await asyncio.sleep(0.1)
+        assert hub.history == []
+
+    car(scenario)
+
+
+def test_sert_sa_page_et_transmet_les_ordres(hub):
+    async def visit():
+        port = unused_port()
+        server = TestServer(create_app(port, **OPTIONS), host="127.0.0.1", port=port)
+        async with TestClient(server) as browser, asyncio.timeout(10):
+            assert "Voiture" in await (await browser.get("/")).text()
+            for path in ("/page/car.js", "/page/car.css", "/static/link.js", "/static/style.css"):
+                assert (await browser.get(path)).status == 200
+            async with browser.ws_connect("/live") as page:
+                await page.send_json({"action": "connect"})
+                while not (await page.receive_json())["car"]["present"]:
+                    pass
+                await page.send_json({"action": "calibrate"})
+                while (await page.receive_json())["car"]["calibration"] != "running":
+                    pass
+        assert hub.stopped
+
+    asyncio.run(visit())
+
+
+async def manual(session):
+    session.handle({"action": "manual"})
+    await until(lambda: session.calibration == "manual")
+
+
+async def nudge(session, steer, duration=0.1):
+    for _ in range(round(duration / 0.1)):
+        session.handle({"action": "nudge", "steer": steer})
+        await asyncio.sleep(0.1)
+
+
+@pytest.mark.parametrize("deja_allume", [False, True])
+def test_calibration_a_la_main(hub, car, deja_allume):
+    if deja_allume:
+        hub.told = dict(hub.positions)
+
+    async def scenario(session):
+        await manual(session)
+        assert not any(hub.powers.values())  # rien ne bouge sans appui
+        await nudge(session, -1)
+        await nudge(session, 0)
+        center = hub.positions[STEERING]
+        assert center < -100
+        session.handle({"action": "center"})
+        await until(lambda: session.calibration == "ready")
+        await drive(session, 1, 1)
+        await asyncio.sleep(1)
+        assert hub.positions[STEERING] == min(center + 80, hub.stops[1])
+        assert hub.motor_history(PROPULSION[0]) == [FORWARD, 0]
+
+    car(scenario, calibrate=False)
+
+
+def test_reglage_a_la_main_s_arrete_si_la_page_se_fige(hub, car):
+    async def scenario(session):
+        await manual(session)
+        hub.history.clear()
+        await nudge(session, 1)
+        await asyncio.sleep(ORDER_LIFETIME + 0.1)
+        assert hub.motor_history(STEERING) == [25, 0]
+
+    car(scenario, calibrate=False)
+
+
+def test_pas_de_conduite_ni_de_reglage_hors_de_leur_etape(hub, car):
+    async def scenario(session):
+        await nudge(session, 1)
+        session.handle({"action": "center"})
+        await manual(session)
+        hub.history.clear()
+        await drive(session, 1, 1)
+        for steer in (2, True, "1", None, []):
+            await nudge(session, steer)
+        assert hub.history == []
+        assert session.calibration == "manual"
+
+    car(scenario, calibrate=False)
+
+
+def test_calibration_a_la_main_apres_un_echec_puis_automatique(hub, car):
+    stops, hub.stops = hub.stops, None
+
+    async def scenario(session):
+        await calibration(session)
+        assert session.calibration == "failed"
+        await manual(session)
+        hub.stops = stops
+        await nudge(session, -1)
+        await calibration(session)  # touche encore enfoncée : l'appui est annulé
+        assert session.calibration == "ready"
+        assert session.steering.center == CENTER
+
+    car(scenario, calibrate=False)
