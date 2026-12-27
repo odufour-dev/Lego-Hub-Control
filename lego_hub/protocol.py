@@ -13,6 +13,7 @@ PROP_FIRMWARE, PROP_BATTERY = 0x03, 0x06
 MODE_POWER, MODE_POS = 0, 2
 
 LED_DEVICE = 0x17
+LED_COLORS = range(11)  # 0 : éteinte ; seules celles de COLORS ont été vérifiées
 COLORS = {"rouge": 9, "vert": 6, "bleu": 3}
 
 DEVICES = {
@@ -42,6 +43,8 @@ DEVICES = {
     0x5E: "gestes",
     0x5F: "gestes génériques",
 }
+
+MOTORS = {0x01, 0x02, 0x26, 0x27, 0x2E, 0x2F, 0x56, 0x57}
 
 # Capteurs du hub, qui envoient tous des entiers sur 16 bits.
 # Axes : x vers l'avant, y vers la gauche, z vers le haut.

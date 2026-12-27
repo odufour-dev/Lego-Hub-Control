@@ -1,7 +1,7 @@
 """Connexion au hub pilotée depuis le tableau de bord."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 
 from bleak import BleakClient
@@ -12,6 +12,9 @@ from lego_hub.protocol import (
     DEVICES,
     GYROSCOPE,
     HUB_ATTACHED_IO,
+    LED_COLORS,
+    LED_DEVICE,
+    MOTORS,
     PORT_VALUE,
     PROP_BATTERY,
     TEMPERATURE,
@@ -21,6 +24,8 @@ from lego_hub.protocol import (
     request_value,
     select_mode,
     sensor_values,
+    set_led,
+    set_power,
     tilt,
 )
 
@@ -34,15 +39,27 @@ MEASURED = {ACCELEROMETER, GYROSCOPE, TEMPERATURE}
 PERIOD = 0.1  # secondes entre deux lectures
 BATTERY_PERIOD = 30  # secondes entre deux lectures de la batterie
 
+MAX_POWER = 50  # %
+# Un moteur s'arrête si la page ne renouvelle pas son ordre dans ce délai : elle
+# peut se fermer ou se figer pendant qu'il tourne.
+ORDER_LIFETIME = 0.5  # secondes
+ORDER_CHECK = 0.05  # secondes
+
 
 class Session:
     """Une seule liaison avec le hub, partagée par toutes les pages ouvertes."""
 
-    def __init__(self, on_change: Callable[[], None]):
+    def __init__(self, on_change: Callable[[], None], linked: Iterable[tuple[int, ...]] = ()):
         self.status = DISCONNECTED
         self.ports: dict[int, int] = {}  # port -> type d'appareil
         self.battery: int | None = None
         self.values: dict[int, tuple[int, ...]] = {}  # type d'appareil -> mesures
+        self.powers: dict[int, int] = {}  # port -> dernière puissance envoyée
+        self.led: int | None = None  # dernière couleur envoyée
+        self._linked = tuple(linked)  # ports à toujours commander ensemble
+        self._orders: dict[int, tuple[int, float]] = {}  # port -> puissance, échéance
+        self._led_order: int | None = None
+        self._ordered = asyncio.Event()
         self._on_change = on_change
         self._task: asyncio.Task | None = None
 
@@ -54,7 +71,38 @@ class Session:
                 for port, device in sorted(self.ports.items())
             ],
             "telemetry": self._telemetry(),
+            "motors": [
+                {"ports": group, "power": self.powers.get(group[0], 0)}
+                for group in sorted({self._group(p) for p in self.ports if self._is_motor(p)})
+            ],
+            "led": {"color": self.led} if self._led_port() is not None else None,
         }
+
+    def _is_motor(self, port: int) -> bool:
+        return self.ports.get(port) in MOTORS
+
+    def _group(self, port: int) -> tuple[int, ...]:
+        """Le port et ceux qui lui sont liés mécaniquement."""
+        return next((group for group in self._linked if port in group), (port,))
+
+    def _led_port(self) -> int | None:
+        return next((p for p, device in self.ports.items() if device == LED_DEVICE), None)
+
+    def order_motor(self, port: object, power: object) -> None:
+        """Fait tourner un moteur, et ceux qui lui sont liés, pour un court délai."""
+        if type(port) is not int or type(power) is not int or abs(power) > MAX_POWER:
+            return
+        group = self._group(port)
+        if self.status != CONNECTED or not all(map(self._is_motor, group)):
+            return
+        deadline = asyncio.get_running_loop().time() + ORDER_LIFETIME
+        self._orders.update(dict.fromkeys(group, (power, deadline)))
+        self._ordered.set()
+
+    def order_led(self, color: object) -> None:
+        if self.status == CONNECTED and type(color) is int and color in LED_COLORS:
+            self._led_order = color
+            self._ordered.set()
 
     def _telemetry(self) -> dict:
         """Mesures en unités usuelles ; None tant qu'une valeur n'est pas reçue."""
@@ -84,7 +132,9 @@ class Session:
         if status != CONNECTED:
             self.ports.clear()
             self.values.clear()
-            self.battery = None
+            self.battery = self.led = self._led_order = None
+            self.powers.clear()
+            self._orders.clear()
         self._on_change()
 
     def _on_notify(self, _, data: bytearray) -> None:
@@ -108,22 +158,43 @@ class Session:
         ready: set[int] = set()
         battery_due = clock()
         while client.is_connected:
-            try:
-                if clock() >= battery_due:
-                    battery_due = clock() + BATTERY_PERIOD
-                    await send(client, request_property(PROP_BATTERY))
-                sensors = {p for p, device in self.ports.items() if device in MEASURED}
-                for port in sensors - ready:
-                    await send(client, select_mode(port, mode=0))
-                ready = sensors
-                for port in sensors:
-                    await send(client, request_value(port))
-            except Exception:
-                if client.is_connected:
-                    raise
-                return  # liaison coupée pendant un envoi
+            if clock() >= battery_due:
+                battery_due = clock() + BATTERY_PERIOD
+                await send(client, request_property(PROP_BATTERY))
+            sensors = {p for p, device in self.ports.items() if device in MEASURED}
+            for port in sensors - ready:
+                await send(client, select_mode(port, mode=0))
+            ready = sensors
+            for port in sensors:
+                await send(client, request_value(port))
             await asyncio.sleep(PERIOD)
             self._on_change()
+
+    async def _obey(self, client: BleakClient) -> None:
+        """Transmet les ordres au hub, et arrête les moteurs à leur échéance."""
+        clock = asyncio.get_running_loop().time
+        try:
+            while client.is_connected:
+                self._ordered.clear()
+                for port, (power, deadline) in list(self._orders.items()):
+                    wanted = power if clock() < deadline else 0
+                    if wanted != self.powers.get(port, 0):
+                        self.powers[port] = wanted  # avant l'envoi : voir finally
+                        await send(client, set_power(port, wanted))
+                        self._on_change()
+                port, color = self._led_port(), self._led_order
+                if port is not None and color is not None:
+                    self.led, self._led_order = color, None
+                    await send(client, set_led(port, color))
+                    self._on_change()
+                with suppress(TimeoutError):
+                    async with asyncio.timeout(ORDER_CHECK):
+                        await self._ordered.wait()
+        finally:
+            for port in list(self.powers):
+                if client.is_connected:
+                    with suppress(Exception):  # tenter d'arrêter aussi les autres
+                        await send(client, set_power(port, 0))
 
     async def _run(self) -> None:
         self._set(SEARCHING)
@@ -133,7 +204,14 @@ class Session:
                     self._set(NOT_FOUND)
                     return
                 self._set(CONNECTED)
-                await self._measure(client)
+                try:
+                    async with asyncio.TaskGroup() as tasks:
+                        tasks.create_task(self._obey(client))
+                        tasks.create_task(self._measure(client))
+                except Exception:
+                    if client.is_connected:
+                        raise
+                    # sinon la liaison s'est coupée pendant un envoi
             self._set(LOST)
         except Exception as error:  # la page doit l'afficher, pas rester figée
             print(f"Erreur de liaison : {error!r}")
