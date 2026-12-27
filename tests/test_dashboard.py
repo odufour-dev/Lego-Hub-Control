@@ -39,6 +39,8 @@ def test_sert_la_page(browse):
     async def scenario(browser):
         for path in ("/", "/static/app.js", "/static/telemetry.js", "/static/controls.js", "/static/style.css"):
             assert (await browser.get(path)).status == 200
+        # la page vérifie ainsi que le serveur répond, avant de rouvrir la liaison
+        assert (await browser.head("/")).status == 200
 
     browse(scenario)
 
