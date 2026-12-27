@@ -1,0 +1,115 @@
+"use strict";
+
+const RENEW = 150; // ms entre deux ordres : le serveur arrête la voiture après 500 ms
+// Touches désignées par leur place : WASD sur un clavier QWERTY, ZQSD en AZERTY
+const KEYS = {
+  ArrowUp: "forward", KeyW: "forward", ArrowDown: "backward", KeyS: "backward",
+  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
+};
+const STEERING = {
+  absent: "Ce hub n'a pas les moteurs attendus pour la voiture.",
+  needed: "À calibrer à chaque connexion : les roues avant vont tourner d'une butée à l'autre.",
+  running: "Calibration en cours…",
+  ready: "Calibrée.",
+  failed: "La calibration a échoué : le détail est affiché dans le terminal. Vérifie que rien ne bloque les roues.",
+};
+
+const held = new Map(); // touche ou pointeur maintenu -> mouvement
+let speed = null; // { value, min, max, step }
+let ready = false;
+let timer = null;
+
+function send() {
+  const moves = new Set(held.values());
+  const axis = (plus, minus) => Number(moves.has(plus)) - Number(moves.has(minus));
+  order({
+    action: "drive", direction: axis("forward", "backward"), steer: axis("right", "left"), speed: speed.value,
+  });
+}
+
+/** À appeler après chaque changement de `held`. */
+function update() {
+  clearInterval(timer);
+  timer = held.size ? setInterval(send, RENEW) : null;
+  const moves = new Set(held.values());
+  for (const button of byId("pad").children) button.classList.toggle("held", moves.has(button.dataset.move));
+  if (ready) send();
+}
+
+function hold(source, move) {
+  if (!ready) return;
+  held.set(source, move);
+  update();
+}
+
+function release(source) {
+  if (held.delete(source)) update();
+}
+
+function stop() {
+  held.clear();
+  update();
+}
+
+function changeSpeed(sign) {
+  speed.value = Math.min(speed.max, Math.max(speed.min, speed.value + sign * speed.step));
+  byId("speed-value").textContent = `${speed.value} %`;
+  if (held.size) send();
+}
+
+function show({ status, telemetry, car }) {
+  const connected = status === "connected";
+  if (car && !speed) {
+    speed = { ...car.speed, value: car.speed.start };
+    changeSpeed(0);
+  }
+  const wasReady = ready;
+  ready = connected && car.calibration === "ready";
+  if (wasReady && !ready) stop();
+
+  byId("steering").hidden = !connected;
+  byId("driving").hidden = !ready;
+  if (!connected) return;
+  const text = STEERING[car.present ? car.calibration : "absent"];
+  // zone annoncée par les lecteurs d'écran : ne l'écrire que si elle change
+  if (byId("steering-text").textContent !== text) byId("steering-text").textContent = text;
+  byId("calibrate").textContent = ready ? "Recalibrer" : "Calibrer la direction";
+  byId("calibrate").disabled = !car.present || car.calibration === "running";
+  byId("power").textContent = `${car.power} %`;
+  byId("battery").textContent = telemetry.battery === null ? "–" : `${telemetry.battery} %`;
+}
+
+addEventListener("keydown", (event) => {
+  if (!ready || event.ctrlKey || event.altKey || event.metaKey) return;
+  const move = KEYS[event.code];
+  if (move) {
+    if (!event.repeat) hold(event.code, move);
+  } else if (event.code === "Space") {
+    stop();
+  } else if (event.key === "+" || event.key === "-") {
+    changeSpeed(event.key === "+" ? 1 : -1);
+  } else {
+    return;
+  }
+  event.preventDefault(); // ni défilement, ni clic sur le bouton sélectionné
+});
+addEventListener("keyup", (event) => {
+  if (ready && event.code === "Space") event.preventDefault();
+  release(event.code);
+});
+for (const button of byId("pad").children) {
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button === 0) hold(event.pointerId, button.dataset.move);
+  });
+  button.addEventListener("contextmenu", (event) => event.preventDefault());
+}
+for (const name of ["pointerup", "pointercancel"]) addEventListener(name, (event) => release(event.pointerId));
+// sans rien de maintenu, se taire : une autre page conduit peut-être
+const leave = () => held.size && stop();
+for (const name of ["blur", "pagehide"]) addEventListener(name, leave);
+document.addEventListener("visibilitychange", leave);
+
+byId("calibrate").addEventListener("click", () => order({ action: "calibrate" }));
+byId("slower").addEventListener("click", () => changeSpeed(-1));
+byId("faster").addEventListener("click", () => changeSpeed(1));
+openLink();

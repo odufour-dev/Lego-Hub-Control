@@ -33,10 +33,6 @@ async def local_only(request: web.Request, handler):
     return await handler(request)
 
 
-async def index(_: web.Request) -> web.FileResponse:
-    return web.FileResponse(STATIC / "index.html")
-
-
 async def live(request: web.Request) -> web.WebSocketResponse:
     """Envoie l'état du hub à la page et reçoit ses commandes."""
     page = web.WebSocketResponse(heartbeat=5)
@@ -63,18 +59,8 @@ async def command(session: Session, text: str) -> None:
         session.start()
     elif action == "disconnect":
         await session.stop()
-    elif action == "motor":
-        session.order_motor(order.get("ports"), order.get("power"), order.get("inverted"))
-    elif action == "couple":
-        session.couple(order.get("ports"), order.get("opposite"))
-    elif action == "uncouple":
-        session.uncouple(order.get("port"))
-    elif action == "invert":
-        session.invert(order.get("ports"), order.get("inverted"))
-    elif action == "led":
-        session.order_led(order.get("color"))
-    elif action == "lights":
-        session.order_lights(order.get("leds"), order.get("intensity"))
+    else:
+        session.handle(order)
 
 
 async def send(page: web.WebSocketResponse, state: dict) -> None:
@@ -106,24 +92,32 @@ async def close_pages(app: web.Application) -> None:
         await page.close(code=WSCloseCode.GOING_AWAY)
 
 
-def create_app(port: int = PORT) -> web.Application:
+def create_app(
+    port: int = PORT, session: type[Session] = Session, page: Path = STATIC
+) -> web.Application:
+    """`session` et `page` (dossier) permettent à une application d'avoir sa propre page."""
+
+    async def index(_: web.Request) -> web.FileResponse:
+        return web.FileResponse(page / "index.html")
+
     app = web.Application(middlewares=[local_only])
     app[HOSTS] = frozenset({f"localhost:{port}", f"127.0.0.1:{port}"})
     app[PAGES] = set()
     app[CHANGED] = asyncio.Event()
-    app[SESSION] = Session(app[CHANGED].set)
+    app[SESSION] = session(app[CHANGED].set)
     app.router.add_get("/", index)
     app.router.add_get("/live", live)
     app.router.add_static("/static", STATIC)
+    app.router.add_static("/page", page)
     app.cleanup_ctx.append(lifetime)
     app.on_shutdown.append(close_pages)
     return app
 
 
-def main() -> None:
-    print(f"Tableau de bord : http://localhost:{PORT} (Ctrl+C pour quitter)")
+def main(title: str = "Tableau de bord", **options) -> None:
+    print(f"{title} : http://localhost:{PORT} (Ctrl+C pour quitter)")
     # Le conteneur écoute partout, mais Docker ne publie le port que sur le PC
-    web.run_app(create_app(), port=PORT, print=None)
+    web.run_app(create_app(**options), port=PORT, print=None)
 
 
 if __name__ == "__main__":

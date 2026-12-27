@@ -52,6 +52,7 @@ PC.
 | `make scan` | liste des appareils Bluetooth visibles | non |
 | `make motors` | essai des moteurs un par un | **oui** |
 | `make steering` | calibration de la direction | **oui** |
+| `make car` | page web de conduite de la voiture | **oui** |
 | `make drive` | conduite au clavier | **oui** |
 
 > **Attention :** avant une commande qui fait tourner les moteurs, poser le
@@ -86,7 +87,23 @@ s'ils sont couplés. Ces réglages sont à refaire à chaque lancement de
 
 Garder les roues en l'air pour les essais.
 
-### Conduite au clavier
+### Mode voiture
+
+`make car`, puis ouvrir <http://localhost:8000>. À chaque connexion, cliquer
+d'abord sur « Calibrer la direction » : les roues avant tournent d'une butée à
+l'autre, puis se redressent. La conduite n'est possible qu'ensuite.
+
+| Touche | Action |
+|---|---|
+| flèches ou ZQSD (maintenir) | avancer, reculer, braquer |
+| `+` / `-` | vitesse, de 20 à 50 % |
+| espace | stop |
+
+Des boutons à l'écran font la même chose. Relâcher arrête la voiture et redresse
+les roues. La voiture s'arrête aussi en une demi-seconde environ si la page se
+ferme ou se fige.
+
+### Conduite au clavier, dans le terminal
 
 | Touche | Action |
 |---|---|

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hub LEGO – mode voiture</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/page/car.css">
+</head>
+<body>
+  <header>
+    <h1>Voiture</h1>
+    <p id="status" role="status" data-status="offline">Chargement…</p>
+    <button id="toggle" type="button" disabled>Connecter</button>
+  </header>
+  <main>
+    <p id="hint"></p>
+    <section id="steering" hidden>
+      <h2>Direction</h2>
+      <p id="steering-text" role="status"></p>
+      <button id="calibrate" type="button">Calibrer la direction</button>
+    </section>
+    <section id="driving" hidden>
+      <h2>Conduite</h2>
+      <div id="pad">
+        <button type="button" data-move="forward">▲<span>Avancer</span></button>
+        <button type="button" data-move="left">◀<span>Gauche</span></button>
+        <button type="button" data-move="backward">▼<span>Reculer</span></button>
+        <button type="button" data-move="right">▶<span>Droite</span></button>
+      </div>
+      <div id="speed">
+        <span>Vitesse</span>
+        <button id="slower" type="button" aria-label="Moins vite">−</button>
+        <output id="speed-value"></output>
+        <button id="faster" type="button" aria-label="Plus vite">+</button>
+      </div>
+      <dl class="tiles">
+        <div><dt>Envoyé aux moteurs</dt><dd id="power"></dd></div>
+        <div><dt>Batterie</dt><dd id="battery"></dd></div>
+      </dl>
+      <p class="note">Au clavier : flèches ou ZQSD pour conduire, <kbd>+</kbd> et <kbd>−</kbd> pour la
+        vitesse, espace pour s'arrêter. Relâcher arrête la voiture et redresse les roues.</p>
+    </section>
+  </main>
+  <script src="/static/link.js"></script>
+  <script src="/page/car.js"></script>
+</body>
+</html>

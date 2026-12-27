@@ -210,6 +210,22 @@ class Session:
             "gyroscope": self.values.get(GYROSCOPE),
         }
 
+    def handle(self, order: dict) -> None:
+        """Exécute un ordre de la page ; ignore ceux qui sont inconnus ou invalides."""
+        action = order.get("action")
+        if action == "motor":
+            self.order_motor(order.get("ports"), order.get("power"), order.get("inverted"))
+        elif action == "couple":
+            self.couple(order.get("ports"), order.get("opposite"))
+        elif action == "uncouple":
+            self.uncouple(order.get("port"))
+        elif action == "invert":
+            self.invert(order.get("ports"), order.get("inverted"))
+        elif action == "led":
+            self.order_led(order.get("color"))
+        elif action == "lights":
+            self.order_lights(order.get("leds"), order.get("intensity"))
+
     def start(self) -> None:
         if self._task is None or self._task.done():
             self._task = asyncio.create_task(self._run())

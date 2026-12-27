@@ -13,12 +13,7 @@ const settings = new Map(); // port -> { power, sign, inverted }, gardés d'un a
 let held = null; // contrôle maintenu : { control, lever, send, renew, timer }
 let panels = ""; // panneaux déjà affichés
 
-const byId = (id) => document.getElementById(id);
 const portName = (port) => "0x" + port.toString(16).padStart(2, "0");
-
-function order(message) {
-  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
-}
 
 function release() {
   if (!held) return;
@@ -49,12 +44,6 @@ function hold(control, ports, lever) {
   control.classList.add("held");
   held = { control, lever, send, renew, timer: setInterval(renew, RENEW) };
   renew();
-}
-
-function create(parent, name, properties = {}) {
-  const node = Object.assign(document.createElement(name), properties);
-  parent.append(node);
-  return node;
 }
 
 function runButton(panel, ports, disabled, lever, refresh) {

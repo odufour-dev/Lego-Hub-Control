@@ -1,0 +1,19 @@
+#pad {
+  display: grid;
+  grid-template: ". forward ." "left backward right" / 1fr 1fr 1fr;
+  gap: .5rem;
+  max-width: 26rem;
+  margin: 1rem 0;
+}
+#pad button { padding: 1rem .25rem; font-size: 1.5rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+#pad button.held { background: var(--ok); }
+#pad span { display: block; font-size: .85rem; }
+#pad [data-move="forward"] { grid-area: forward; }
+#pad [data-move="backward"] { grid-area: backward; }
+#pad [data-move="left"] { grid-area: left; }
+#pad [data-move="right"] { grid-area: right; }
+
+#speed { display: flex; align-items: center; gap: .75rem; margin: 1rem 0; }
+#speed output { min-width: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+#steering-text { margin: 0 0 1rem; }
+kbd { padding: 0 .3rem; border: 1px solid var(--trait); border-radius: .25rem; font: inherit; }
