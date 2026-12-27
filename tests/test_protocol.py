@@ -6,6 +6,8 @@ from lego_hub import protocol
 def test_commandes():
     assert protocol.request_property(protocol.PROP_BATTERY).hex() == "0500010605"
     assert protocol.set_led(0x3F, 9).hex() == "0800813f11510009"
+    assert protocol.set_lights(0x35, range(6), 100).hex() == "090081351151003f64"
+    assert protocol.set_lights(0x35, [4], 0).hex() == "090081351151001000"
     assert protocol.set_power(0x32, 25).hex() == "0800813211510019"
     assert protocol.set_power(0x32, -25).hex() == "08008132115100e7"
     assert protocol.go_to(0x34, -30).hex() == "0e008134110de2ffffff1e287f00"

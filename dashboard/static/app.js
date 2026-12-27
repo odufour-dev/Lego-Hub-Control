@@ -16,8 +16,9 @@ const hex = (number) => "0x" + number.toString(16).padStart(2, "0");
 let socket;
 let shown = ""; // état et ports déjà affichés
 
-function show({ status, ports, telemetry, motors, led }) {
+function show({ status, ports, telemetry, motors, led, lights = null }) {
   showControls({ motors, led });
+  showLights(lights);
   showTelemetry(status === "connected" ? telemetry : null);
   // dix messages par seconde : ne redessiner le reste que s'il a changé
   const wanted = JSON.stringify([status, ports]);

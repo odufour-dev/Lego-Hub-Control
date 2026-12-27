@@ -66,7 +66,11 @@ que depuis ce PC. Elle affiche l'état de la liaison, les ports du hub et ses me
 en direct : batterie, température, rotation, inclinaison et accélération.
 Survoler une courbe donne les valeurs passées.
 
-Elle commande aussi la LED du hub et les moteurs, avec un panneau par moteur :
+Elle règle aussi la couleur de la LED du hub et l'intensité de chacune des 6 LED
+blanches. Si l'une d'elles n'est pas au bon endroit sur la page, corriger
+`LIGHTS_MAP` dans `lego_hub/protocol.py`.
+
+Elle commande enfin les moteurs, avec un panneau par moteur :
 puissance de 0 à 100 %, sens, et bouton à maintenir pour tourner. Un levier
 règle les deux à la fois : saisir sa poignée au centre, puis la déplacer ; il
 revient au centre et arrête le moteur quand on le lâche. Le moteur

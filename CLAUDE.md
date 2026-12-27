@@ -99,7 +99,7 @@ utilisé directement avec `bleak`.
 |---|---|
 | `0x32`, `0x33` | propulsion |
 | `0x34` | direction |
-| `0x35` | 6 LED, commande encore inconnue (issue #11) |
+| `0x35` | 6 LED blanches : un bit par LED, puis l'intensité en % ; emplacements dans `LIGHTS_MAP` |
 | `0x36` | `PLAYVM`, commande groupée à étudier (issue #12) |
 | `0x37` | température, en dixièmes de degré |
 | `0x38` | accéléromètre, en mg : x vers l'avant, y vers la gauche, z vers le haut |

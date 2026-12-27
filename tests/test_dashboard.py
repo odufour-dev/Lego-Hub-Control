@@ -8,6 +8,7 @@ from fake_hub import PORTS, PROPULSION, STEERING
 from dashboard.server import SESSION, create_app
 from dashboard.session import MAX_POWER, ORDER_LIFETIME
 from lego_hub import connection
+from lego_hub.protocol import LIGHTS_MAP
 
 
 @pytest.fixture
@@ -37,7 +38,7 @@ async def wait_for(page, status, ports=0):
 
 def test_sert_la_page(browse):
     async def scenario(browser):
-        for path in ("/", "/static/app.js", "/static/telemetry.js", "/static/controls.js", "/static/style.css"):
+        for path in ("/", "/static/app.js", "/static/telemetry.js", "/static/controls.js", "/static/lights.js", "/static/style.css"):
             assert (await browser.get(path)).status == 200
 
     browse(scenario)
@@ -513,5 +514,66 @@ def test_refuse_les_inversions_invalides(command):
         while (state := await page.receive_json())["led"] != {"color": 3}:
             pass
         assert not any(motor["inverted"] for motor in state["motors"])
+
+    command(scenario)
+
+
+async def light(page, leds, intensity):
+    """Règle des LED, et attend l'état annoncé par le serveur."""
+    await page.send_json({"action": "lights", "leds": leds, "intensity": intensity})
+    while True:
+        rows = (await page.receive_json())["lights"]
+        state = {led["led"]: led["intensity"] for row in rows for led in row["leds"]}
+        if all(state[led] == intensity for led in leds):
+            return state
+
+
+def test_six_led_reglees_separement(hub, command):
+    async def scenario(page):
+        await light(page, [0, 1, 2, 3, 4, 5], 100)
+        await light(page, [3], 20)
+        state = await light(page, [4, 5], 0)
+        assert state == {0: 100, 1: 100, 2: 100, 3: 20, 4: 0, 5: 0}
+        assert hub.lights == [100, 100, 100, 20, 0, 0]
+
+    command(scenario)
+
+
+def test_reglages_simultanes_de_led_differentes(hub, command):
+    async def scenario(page):
+        for led in range(6):
+            await page.send_json({"action": "lights", "leds": [led], "intensity": led * 10})
+        await asyncio.sleep(0.2)
+        assert hub.lights == [0, 10, 20, 30, 40, 50]
+
+    command(scenario)
+
+
+def test_disposition_des_led(command):
+    """La carte place chacune des 6 LED une seule fois."""
+    assert sorted(led for row in LIGHTS_MAP.values() for led in row) == list(range(6))
+
+    async def scenario(page):
+        rows = (await wait_for_lights(page))["lights"]
+        assert {row["name"]: tuple(led["led"] for led in row["leds"]) for row in rows} == LIGHTS_MAP
+
+    command(scenario)
+
+
+async def wait_for_lights(page):
+    while not (state := await page.receive_json())["lights"]:
+        pass
+    return state
+
+
+def test_refuse_les_reglages_de_led_invalides(hub, command):
+    async def scenario(page):
+        for leds, intensity in (
+            ([6], 50), ([-1], 50), ([0, 9], 50), (["0"], 50), ([True], 50), (0, 50), (None, 50),
+            ([0], 101), ([0], -1), ([0], "50"), ([0], 1.5), ([0], True), ([0], None), ([], 50),
+        ):  # fmt: skip
+            await page.send_json({"action": "lights", "leds": leds, "intensity": intensity})
+        await asyncio.sleep(0.2)
+        assert not any(frame[2] == 0x81 for frame in hub.frames)
 
     command(scenario)
