@@ -25,6 +25,8 @@ class FakeHub:
         self.connections = 0
         self.connected = False
         self.positions = {0x32: 0, 0x33: 0, STEERING: -100}
+        # Observé : l'inclinaison (0x3a) reste à zéro dans toutes les positions
+        self.sensors = {0x37: (250,), 0x38: (0, 0, 1000), 0x39: (0, 0, 0), 0x3A: (0, 0, 0)}
         self.powers = dict.fromkeys(self.positions, 0)
         self.goal = None
         self.told = {}  # dernière position envoyée, par port
@@ -47,6 +49,9 @@ class FakeHub:
         assert device is self
         self.link = FakeClient(self)
         return self.link
+
+    def value(self, port):
+        return self.sensors[port] if port in self.sensors else self.positions[port]
 
     # --- vérifications
 
@@ -97,14 +102,17 @@ class FakeClient:
         if kind == 0x01:
             self._reply(0x01, port, 6, *([64] if port == 6 else [0, 0, 2, 0x18]))
         elif kind == 0x41:
-            self.watched.add(port)
             self._reply(0x47, *data[3:])
+            if not data[9]:  # pas d'envoi spontané
+                self.watched.discard(port)
+                return
+            self.watched.add(port)
             # Le vrai hub se tait si la position n'a pas changé depuis son
             # dernier envoi, même lors d'une session précédente (issue #20).
-            if self.hub.told.get(port) != self.hub.positions[port]:
-                self._send_position(port)
+            if self.hub.told.get(port) != self.hub.value(port):
+                self._send_value(port)
         elif kind == 0x21 and data[4] == 0:
-            self._send_position(port)
+            self._send_value(port)
         elif kind == 0x21:
             self._reply(0x43, port, 1, 3, 1, 1, 0, 1, 0)
         elif kind == 0x22:
@@ -133,9 +141,12 @@ class FakeClient:
     def _reply(self, *payload):
         self.callback(None, bytearray([len(payload) + 2, 0, *payload]))
 
-    def _send_position(self, port):
-        self.hub.told[port] = self.hub.positions[port]
-        self._reply(0x45, port, *struct.pack("<i", self.hub.positions[port]))
+    def _send_value(self, port):
+        value = self.hub.told[port] = self.hub.value(port)
+        if port in self.hub.sensors:
+            self._reply(0x45, port, *struct.pack(f"<{len(value)}h", *value))
+        else:
+            self._reply(0x45, port, *struct.pack("<i", value))
 
     async def _move(self):
         hub = self.hub
@@ -151,4 +162,4 @@ class FakeClient:
                 if after != before:
                     hub.positions[port] = after
                     if port in self.watched and self.is_connected:
-                        self._send_position(port)
+                        self._send_value(port)

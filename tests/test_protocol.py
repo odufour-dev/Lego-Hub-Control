@@ -1,3 +1,5 @@
+import pytest
+
 from lego_hub import protocol
 
 
@@ -8,6 +10,7 @@ def test_commandes():
     assert protocol.set_power(0x32, -25).hex() == "08008132115100e7"
     assert protocol.go_to(0x34, -30).hex() == "0e008134110de2ffffff1e287f00"
     assert protocol.watch_position(0x34).hex() == "0a004134020100000001"
+    assert protocol.select_mode(0x3A, 0).hex() == "0a00413a000100000000"
     assert protocol.request_value(0x34).hex() == "0500213400"
 
 
@@ -29,5 +32,26 @@ def test_lecture():
     debranche = bytes.fromhex("0500043400")
     assert protocol.position(position) == (0x34, -120)
     assert protocol.position(branche) is None
+    assert protocol.sensor_values(bytes.fromhex("0a0045389cff0000ec03")) == (-100, 0, 1004)
     assert protocol.attached_device(branche) == (0x34, 0x57)
     assert protocol.attached_device(debranche) is None
+
+
+def test_batterie():
+    assert protocol.battery_level(bytes.fromhex("060001060638")) == 56
+    assert protocol.battery_level(bytes.fromhex("0800453488ffffff")) is None
+
+
+@pytest.mark.parametrize(
+    "acceleration, attendu",
+    [  # relevé sur le vrai hub, modèle tenu à la main
+        ((-28, -79, 1007), (-2, -4)),  # à plat
+        ((477, -54, 889), (28, -3)),  # avant levé
+        ((-543, -31, 850), (-33, -2)),  # avant baissé
+        ((-52, 611, 797), (-3, 37)),  # penché à droite
+        ((-101, -531, 852), (-6, -32)),  # penché à gauche
+        ((17, 28, -990), (1, 178)),  # sur le toit
+    ],
+)
+def test_inclinaison(acceleration, attendu):
+    assert protocol.tilt(*acceleration) == attendu

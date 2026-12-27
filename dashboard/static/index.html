@@ -15,6 +15,23 @@
   </header>
   <main>
     <p id="hint"></p>
+    <section id="telemetry" hidden>
+      <h2>Mesures</h2>
+      <dl class="tiles">
+        <div><dt>Batterie</dt><dd id="battery"></dd></div>
+        <div><dt>Température</dt><dd id="temperature"></dd></div>
+        <div><dt>Rotation x</dt><dd id="gyro-0"></dd></div>
+        <div><dt>Rotation y</dt><dd id="gyro-1"></dd></div>
+        <div><dt>Rotation z</dt><dd id="gyro-2"></dd></div>
+      </dl>
+      <div class="charts">
+        <figure id="tilt"></figure>
+        <figure id="acceleration"></figure>
+      </div>
+      <p class="note">Axes : x vers l'avant, y vers la gauche, z vers le haut.
+        L'inclinaison est déduite de l'accélération : elle est fiable quand le hub
+        ne subit pas de secousse.</p>
+    </section>
     <section id="ports" hidden>
       <h2>Ports <span id="count"></span></h2>
       <table>
@@ -23,6 +40,7 @@
       </table>
     </section>
   </main>
+  <script src="/static/telemetry.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

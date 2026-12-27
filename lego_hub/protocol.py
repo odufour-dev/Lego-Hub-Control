@@ -1,5 +1,7 @@
 """Protocole LWP3 : construit et décode les trames, sans rien envoyer."""
 
+from math import atan2, degrees, hypot
+
 # Types de messages
 HUB_PROPERTY, HUB_ATTACHED_IO, ERROR = 0x01, 0x04, 0x05
 PORT_INFO, MODE_INFO, INPUT_FORMAT = 0x21, 0x22, 0x41
@@ -40,6 +42,14 @@ DEVICES = {
     0x5E: "gestes",
     0x5F: "gestes génériques",
 }
+
+# Capteurs du hub, qui envoient tous des entiers sur 16 bits.
+# Axes : x vers l'avant, y vers la gauche, z vers le haut.
+ACCELEROMETER = 0x39  # millièmes de g
+GYROSCOPE = 0x3A  # degrés par seconde
+TILT = 0x3B  # toujours à zéro sur le Technic Move : utiliser tilt()
+TEMPERATURE = 0x3C  # dixièmes de degré Celsius
+SENSORS = {ACCELEROMETER, GYROSCOPE, TILT, TEMPERATURE}
 
 
 def message(kind: int, *payload: int) -> bytes:
@@ -86,6 +96,11 @@ def go_to(port: int, angle: int, speed: int = 30, max_power: int = 40) -> bytes:
     return message(PORT_OUTPUT, port, 0x11, 0x0D, *target, speed, max_power, 127, 0)
 
 
+def select_mode(port: int, mode: int) -> bytes:
+    """Choisit le mode lu par request_value(), sans envoi spontané du hub."""
+    return message(INPUT_FORMAT, port, mode, 1, 0, 0, 0, 0)
+
+
 def watch_position(port: int) -> bytes:
     """Demande au hub de notifier la position d'un moteur à chaque degré.
 
@@ -111,4 +126,28 @@ def position(data: bytes) -> tuple[int, int] | None:
     """(port, degrés) si la trame donne la position suivie d'un moteur."""
     if data[2] == PORT_VALUE:
         return data[3], int.from_bytes(data[4:8], "little", signed=True)
+    return None
+
+
+def sensor_values(data: bytes) -> tuple[int, ...]:
+    """Valeurs brutes (int16) d'une trame PORT_VALUE envoyée par un capteur."""
+    return tuple(
+        int.from_bytes(data[i : i + 2], "little", signed=True)
+        for i in range(4, len(data) - 1, 2)
+    )
+
+
+def tilt(x: int, y: int, z: int) -> tuple[int, int]:
+    """(tangage, roulis) en degrés, d'après la direction de la pesanteur.
+
+    Positifs quand l'avant se lève et quand le hub penche à droite. Faussé
+    pendant une accélération, qui s'ajoute à la pesanteur.
+    """
+    return round(degrees(atan2(x, hypot(y, z)))), round(degrees(atan2(y, z)))
+
+
+def battery_level(data: bytes) -> int | None:
+    """Batterie en %, si la trame la donne."""
+    if data[2] == HUB_PROPERTY and data[3] == PROP_BATTERY and data[4] == 0x06:
+        return data[5]
     return None

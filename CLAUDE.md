@@ -15,6 +15,7 @@ toutes les sorties du boîtier.
 | `make dashboard` | tableau de bord web, sur `http://localhost:8000` | non |
 | `make run` | infos du hub et test de sa LED | non |
 | `make ports` | décrit les ports (lecture seule) | non |
+| `make sensors` | mesures brutes des capteurs (lecture seule) | non |
 | `make scan` | liste les appareils Bluetooth visibles | non |
 | `make motors` | fait tourner chaque moteur brièvement | **oui** |
 | `make steering` | calibre la direction | **oui** |
@@ -97,7 +98,11 @@ utilisé directement avec `bleak`.
 | `0x34` | direction |
 | `0x35` | 6 LED, commande encore inconnue (issue #11) |
 | `0x36` | `PLAYVM`, commande groupée à étudier (issue #12) |
-| `0x37` à `0x3b` | température, accéléromètre, gyroscope, orientation |
+| `0x37` | température, en dixièmes de degré |
+| `0x38` | accéléromètre, en mg : x vers l'avant, y vers la gauche, z vers le haut |
+| `0x39` | gyroscope, en degrés par seconde, mêmes axes |
+| `0x3a` | inclinaison : toujours à zéro, la calculer avec `tilt()` |
+| `0x3b` | orientation, non étudiée |
 | `0x3c` | tension de la batterie |
 | `0x3f` | LED du hub |
 
@@ -109,6 +114,10 @@ utilisé directement avec `bleak`.
   direction à chaque session.
 - Le hub n'envoie la position d'un moteur que si elle a changé depuis son
   dernier envoi, même d'une session à l'autre : la demander explicitement.
+- Lire les capteurs à la demande (`select_mode()` puis `request_value()`), 10
+  fois par seconde : la liaison a tenu 2 min ainsi. S'abonner à tous les
+  capteurs dès la connexion l'a coupée en 3 s environ, 4 fois sur 4. Cause
+  inconnue : en les ajoutant un par un, elle a tenu.
 - Si le programme s'interrompt, la liaison se ferme et les roues s'arrêtent tout
   de suite. Sortie de portée : non testé (issue #14).
 - Le hub déclare certaines sorties en lecture seule alors qu'elles se pilotent
