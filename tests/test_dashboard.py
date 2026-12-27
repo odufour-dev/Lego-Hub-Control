@@ -191,13 +191,15 @@ def command(hub, browse):
     return play
 
 
-async def turn(page, ports, power, duration=0.0):
+async def turn(page, ports, power, duration=0.0, inverted=False):
     """Maintient un bouton : l'ordre est renouvelé pendant `duration`."""
     ports = [ports] if isinstance(ports, int) else ports
     clock = asyncio.get_running_loop().time
     end = clock() + duration
     while True:
-        await page.send_json({"action": "motor", "ports": ports, "power": power})
+        await page.send_json(
+            {"action": "motor", "ports": ports, "power": power, "inverted": inverted}
+        )
         await asyncio.sleep(0.1)
         if clock() >= end:
             return
@@ -411,7 +413,10 @@ def test_refuse_les_ordres_invalides(hub, command):
             ([0x3F], 25), ([0x99], 25), ([], 25), (None, 25), ([[]], 25), (STEERING, 25),
             (PROPULSION, 25),
         ):  # fmt: skip
-            await page.send_json({"action": "motor", "ports": ports, "power": power})
+            await page.send_json(
+                {"action": "motor", "ports": ports, "power": power, "inverted": False}
+            )
+        await turn(page, STEERING, 25, inverted=None)
         for color in (-1, 11, "9", True, None, []):
             await page.send_json({"action": "led", "color": color})
         await asyncio.sleep(0.2)
@@ -426,5 +431,87 @@ def test_couleur_de_la_led(hub, command):
         while (await page.receive_json())["led"] != {"color": 9}:
             pass
         assert bytes.fromhex("0800813f11510009") in hub.frames
+
+    command(scenario)
+
+
+async def invert(page, ports, inverted=True):
+    await page.send_json({"action": "invert", "ports": ports, "inverted": inverted})
+    while True:
+        for motor in (await page.receive_json())["motors"]:
+            if motor["ports"] == ports and motor["inverted"] is inverted:
+                return
+
+
+def test_inverse_un_moteur_puis_le_retablit(hub, command):
+    async def scenario(page):
+        await invert(page, [STEERING])
+        await turn(page, STEERING, 25, inverted=True)
+        await turn(page, STEERING, 0, inverted=True)
+        await turn(page, PROPULSION[0], 25)  # les autres ne changent pas
+        await invert(page, [STEERING], False)
+        await turn(page, STEERING, 25)
+        assert hub.motor_history(STEERING) == [-25, 0, 25]
+        assert hub.motor_history(PROPULSION[0]) == [25]
+
+    command(scenario)
+
+
+@pytest.mark.parametrize("opposite, second", [(False, -25), (True, 25)])
+def test_inverse_deux_moteurs_couples(hub, command, opposite, second):
+    async def scenario(page):
+        await couple(page, opposite=opposite)
+        await invert(page, [*PROPULSION])
+        await turn(page, PROPULSION, 25, inverted=True)
+        assert [hub.motor_history(p) for p in PROPULSION] == [[-25], [second]]
+
+    command(scenario)
+
+
+def test_inverser_arrete_et_ignore_les_ordres_anterieurs(hub, command):
+    async def scenario(page):
+        await turn(page, STEERING, 25)
+        await page.send_json({"action": "invert", "ports": [STEERING], "inverted": True})
+        await turn(page, STEERING, 25)  # la page ne sait pas encore
+        assert hub.motor_history(STEERING) == [25, 0]
+
+    command(scenario)
+
+
+def test_coupler_ou_decoupler_annule_l_inversion(command):
+    async def scenario(page):
+        await invert(page, [PROPULSION[1]])
+        await couple(page)
+        await invert(page, [*PROPULSION])
+        await page.send_json({"action": "uncouple", "port": PROPULSION[0]})
+        motors = await wait_for_motors(page, [0x32], [0x33])
+        assert not any(motor["inverted"] for motor in motors)
+
+    command(scenario)
+
+
+def test_inversion_gardee_apres_une_liaison_perdue(hub, command):
+    async def scenario(page):
+        await invert(page, [STEERING])
+        hub.link.drop()
+        await wait_for(page, "lost")
+        await page.send_json({"action": "connect"})
+        motors = await wait_for_motors(page, [STEERING])
+        assert [m["inverted"] for m in motors if m["ports"] == [STEERING]] == [True]
+
+    command(scenario)
+
+
+def test_refuse_les_inversions_invalides(command):
+    async def scenario(page):
+        for ports, inverted in (
+            ([STEERING], 1), ([STEERING], None), ([0x3F], True), ([], True),
+            (STEERING, True), ([[]], True), (PROPULSION, True),
+        ):  # fmt: skip
+            await page.send_json({"action": "invert", "ports": ports, "inverted": inverted})
+        await page.send_json({"action": "led", "color": 3})
+        while (state := await page.receive_json())["led"] != {"color": 3}:
+            pass
+        assert not any(motor["inverted"] for motor in state["motors"])
 
     command(scenario)

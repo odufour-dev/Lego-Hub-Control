@@ -9,8 +9,8 @@ const COLORS = [ // numéro attendu par le hub, nom, teinte affichée
   [9, "rouge", "#e8202a"], [10, "blanc", "#ffffff"],
 ];
 
-const settings = new Map(); // port -> { power, sign }, gardés d'un affichage à l'autre
-let held = null; // contrôle maintenu : { control, ports, lever, renew, timer }
+const settings = new Map(); // port -> { power, sign, inverted }, gardés d'un affichage à l'autre
+let held = null; // contrôle maintenu : { control, lever, send, renew, timer }
 let panels = ""; // panneaux déjà affichés
 
 const byId = (id) => document.getElementById(id);
@@ -25,7 +25,7 @@ function release() {
   clearInterval(held.timer);
   held.control.classList.remove("held");
   held.lever.value = 0;
-  order({ action: "motor", ports: held.ports, power: 0 });
+  held.send(0);
   held = null;
 }
 
@@ -43,9 +43,11 @@ function releaseWith(control) {
 function hold(control, ports, lever) {
   release();
   const setting = settings.get(ports[0]);
-  const renew = () => order({ action: "motor", ports, power: setting.sign * setting.power });
+  const { inverted } = setting; // le serveur ignore l'ordre si elle a changé
+  const send = (power) => order({ action: "motor", ports, power, inverted });
+  const renew = () => send(setting.sign * setting.power);
   control.classList.add("held");
-  held = { control, ports, lever, renew, timer: setInterval(renew, RENEW) };
+  held = { control, lever, send, renew, timer: setInterval(renew, RENEW) };
   renew();
 }
 
@@ -121,7 +123,7 @@ function createLever(panel, ports, disabled, refresh) {
 
 function motorPanel({ ports, opposite, ready }) {
   const [port, partner] = ports;
-  if (!settings.has(port)) settings.set(port, { power: 25, sign: 1 });
+  if (!settings.has(port)) settings.set(port, { power: 25, sign: 1, inverted: false });
   const setting = settings.get(port);
   const title = `${partner ? "Moteurs" : "Moteur"} ${ports.map(portName).join(" + ")}`;
   const panel = document.createElement("div");
@@ -164,6 +166,14 @@ function motorPanel({ ports, opposite, ready }) {
     });
   }
 
+  const inversion = create(panel, "label");
+  const invert = create(inversion, "input", { type: "checkbox", className: "invert" });
+  inversion.append(" Inverser le sens");
+  invert.addEventListener("change", () => {
+    release();
+    order({ action: "invert", ports, inverted: invert.checked });
+  });
+
   // tous les contrôles montrent le même réglage, quel que soit celui utilisé
   function refresh() {
     slider.value = setting.power;
@@ -182,7 +192,8 @@ function motorPanel({ ports, opposite, ready }) {
 
 function showMotors(motors) {
   const wanted = JSON.stringify(motors.map(({ ports, opposite, ready }) => [ports, opposite, ready]));
-  if (wanted !== panels) {
+  const fresh = wanted !== panels;
+  if (fresh) {
     panels = wanted;
     release(); // les boutons vont être remplacés
     byId("motors").hidden = !motors.length;
@@ -195,8 +206,14 @@ function showMotors(motors) {
     byId("second").selectedIndex = 1;
     checkCoupling();
   }
-  document.querySelectorAll("#panels .sent").forEach((output, index) => {
-    output.textContent = `${motors[index].power} %`;
+  document.querySelectorAll("#panels .panel").forEach((panel, index) => {
+    const { ports, power, inverted } = motors[index];
+    panel.querySelector(".sent").textContent = `${power} %`;
+    const setting = settings.get(ports[0]);
+    if (setting.inverted === inverted && !fresh) return;
+    release(); // changée depuis une autre page, peut-être pendant un appui
+    setting.inverted = inverted;
+    panel.querySelector(".invert").checked = inverted;
   });
 }
 

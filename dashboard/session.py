@@ -59,6 +59,7 @@ class Session:
         # (port, port, sens opposés) : gardé tant que le serveur tourne, car une
         # liaison perdue ne doit pas séparer deux moteurs liés mécaniquement
         self._couplings: list[tuple[int, int, bool]] = []
+        self._inverted: set[int] = set()  # premier port des groupes inversés
         self._orders: dict[int, tuple[int, float]] = {}  # port -> puissance, échéance
         self._led_order: int | None = None
         self._ordered = asyncio.Event()
@@ -77,6 +78,7 @@ class Session:
                 {
                     "ports": list(group),
                     "opposite": -1 in group.values(),
+                    "inverted": min(group) in self._inverted,
                     "power": self.powers.get(min(group), 0),
                     "ready": all(map(self._is_motor, group)),
                 }
@@ -110,17 +112,30 @@ class Session:
         free = all(self._is_motor(p) and len(self._group(p)) == 1 for p in ports)
         if first != second and free:
             self._couplings.append((first, second, opposite))
+            self._inverted -= {first, second}
             self._halt(first, second)
 
     def uncouple(self, port: object) -> None:
         for coupling in self._couplings:
             if type(port) is int and port in coupling[:2]:
                 self._couplings.remove(coupling)
+                self._inverted -= set(coupling[:2])
                 self._halt(*coupling[:2])
                 return
 
+    def invert(self, ports: object, inverted: object) -> None:
+        """Échange le + et le − d'un moteur, ou de deux moteurs couplés."""
+        group = next((g for g in self._groups() if ports == list(g)), None)
+        if group is None or type(inverted) is not bool:
+            return
+        if inverted:
+            self._inverted.add(min(group))
+        else:
+            self._inverted.discard(min(group))
+        self._halt(*group)
+
     def _halt(self, *ports: int) -> None:
-        """Annule les ordres en cours : ils valaient pour l'ancien couplage."""
+        """Annule les ordres en cours : ils valaient pour l'ancien réglage."""
         for port in ports:
             if port in self._orders:
                 self._orders[port] = (0, 0)
@@ -130,20 +145,23 @@ class Session:
     def _led_port(self) -> int | None:
         return next((p for p, device in self.ports.items() if device == LED_DEVICE), None)
 
-    def order_motor(self, ports: object, power: object) -> None:
+    def order_motor(self, ports: object, power: object, inverted: object) -> None:
         """Fait tourner un moteur, et celui qui lui est couplé, pour un court délai.
 
         `power` vaut pour le premier port du couple ; l'autre suit son sens.
+        `inverted` est l'inversion connue de la page.
         """
         if type(power) is not int or abs(power) > MAX_POWER:
             return
         if type(ports) is not list or not ports or type(ports[0]) is not int:
             return
         group = self._group(ports[0])
-        if ports != list(group):
-            return  # ordre donné avant un changement de couplage
+        if ports != list(group) or inverted is not (min(group) in self._inverted):
+            return  # ordre donné avant un changement de couplage ou d'inversion
         if self.status != CONNECTED or not all(map(self._is_motor, group)):
             return
+        if inverted:
+            power = -power
         deadline = asyncio.get_running_loop().time() + ORDER_LIFETIME
         self._orders.update({p: (power * sign, deadline) for p, sign in group.items()})
         self._ordered.set()
