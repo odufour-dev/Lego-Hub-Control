@@ -64,11 +64,13 @@ async def command(session: Session, text: str) -> None:
     elif action == "disconnect":
         await session.stop()
     elif action == "motor":
-        session.order_motor(order.get("ports"), order.get("power"))
+        session.order_motor(order.get("ports"), order.get("power"), order.get("inverted"))
     elif action == "couple":
         session.couple(order.get("ports"), order.get("opposite"))
     elif action == "uncouple":
         session.uncouple(order.get("port"))
+    elif action == "invert":
+        session.invert(order.get("ports"), order.get("inverted"))
     elif action == "led":
         session.order_led(order.get("color"))
 

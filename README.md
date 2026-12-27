@@ -72,8 +72,10 @@ règle les deux à la fois : saisir sa poignée au centre, puis la déplacer ; i
 revient au centre et arrête le moteur quand on le lâche. Le moteur
 s'arrête en une demi-seconde environ si la page se ferme ou se fige.
 
-Deux moteurs peuvent être couplés, dans le même sens ou en sens opposés. Le
-couplage est à refaire à chaque lancement de `make dashboard`.
+Deux moteurs peuvent être couplés, dans le même sens ou en sens opposés.
+« Inverser le sens » échange le + et le − d'un panneau, donc des deux moteurs
+s'ils sont couplés. Ces réglages sont à refaire à chaque lancement de
+`make dashboard`, et (dé)coupler deux moteurs annule leur inversion.
 
 > **Attention :** sur le set 42239, les moteurs `0x32` et `0x33` sont liés
 > mécaniquement. Les coupler dans le même sens avant de les faire tourner.

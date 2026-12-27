@@ -115,7 +115,7 @@ figcaption { display: flex; justify-content: space-between; }
 .panel .scale { color: var(--discret); font-size: .75rem; }
 .panel input[type="range"] { width: 100%; }
 .panel label input[type="range"] { margin: 0; accent-color: var(--action); }
-.panel input[type="radio"] { accent-color: var(--action); }
+.panel input:is([type="radio"], [type="checkbox"]) { accent-color: var(--action); }
 .panel .run { margin-top: auto; padding: .75rem; touch-action: none; user-select: none; -webkit-user-select: none; }
 .panel .run.held { background: var(--ok); }
 .quiet, #coupling button { border: 1px solid var(--discret); background: transparent; color: inherit; }
