@@ -8,16 +8,7 @@ import sys
 import termios
 import tty
 
-from car.model import (
-    FORWARD_SIGN,
-    PROPULSION,
-    RIGHT_SIGN,
-    SPEED,
-    SPEED_MAX,
-    SPEED_MIN,
-    SPEED_STEP,
-    STEER_LIMIT,
-)
+from car.profiles import SPEED_STEP, Garage, Profile
 from car.steering import Steering
 from lego_hub.connection import connect
 from lego_hub.protocol import set_power
@@ -37,9 +28,10 @@ HELP = """
 
 
 class Controls:
-    def __init__(self, now: float):
+    def __init__(self, now: float, profile: Profile):
+        self.profile = profile
         self.direction = self.steps = 0
-        self.speed = SPEED
+        self.speed = profile.speed_start
         self.last_key, self.hold = now, FIRST_HOLD
         self.quit = False
 
@@ -60,9 +52,9 @@ class Controls:
         elif key == b"c":
             self.steps = 0
         elif key == b"+":
-            self.speed = min(self.speed + SPEED_STEP, SPEED_MAX)
+            self.speed = min(self.speed + SPEED_STEP, self.profile.speed_max)
         elif key == b"-":
-            self.speed = max(self.speed - SPEED_STEP, SPEED_MIN)
+            self.speed = max(self.speed - SPEED_STEP, self.profile.speed_min)
         elif key == b" ":
             self.direction = 0
         elif key == b"q":
@@ -71,16 +63,16 @@ class Controls:
     def power(self, now: float) -> int:
         if now - self.last_key > self.hold:
             return 0
-        return self.direction * self.speed * FORWARD_SIGN
+        return self.direction * self.speed
 
     def steer(self) -> float:
-        return self.steps / STEER_STEPS * STEER_LIMIT * RIGHT_SIGN
+        return self.steps / STEER_STEPS * self.profile.steer_limit / 100 * self.profile.right_sign
 
 
-async def drive(client, steering: Steering) -> None:
+async def drive(client, steering: Steering, profile: Profile) -> None:
     loop = asyncio.get_running_loop()
     fd = sys.stdin.fileno()
-    controls = Controls(loop.time())
+    controls = Controls(loop.time(), profile)
 
     def on_input() -> None:
         data = os.read(fd, 1024)
@@ -105,8 +97,8 @@ async def drive(client, steering: Steering) -> None:
                 return
             if (wanted := controls.power(now)) != power:
                 power = wanted
-                for port in PROPULSION:
-                    await steering.send(set_power(port, power))
+                for port, value in profile.propulsion_power(power).items():
+                    await steering.send(set_power(port, value))
             if (wanted_ratio := controls.steer()) != ratio:
                 ratio = wanted_ratio
                 await steering.turn(ratio)
@@ -136,7 +128,9 @@ async def main() -> int:
     settings = termios.tcgetattr(sys.stdin)
     tty.setcbreak(sys.stdin)
     try:
-        steering = Steering()
+        profile = Garage().active
+        print(f"Profil : {profile.name}")
+        steering = Steering(profile)
         async with connect(steering.on_notify) as client:
             if client is None:
                 return 1
@@ -145,10 +139,10 @@ async def main() -> int:
                 print("Calibration de la direction...")
                 if not await steering.calibrate():
                     return 1
-                await drive(client, steering)
+                await drive(client, steering, profile)
             finally:
                 if client.is_connected:
-                    for port in PROPULSION:
+                    for port in profile.propulsion:
                         await steering.send(set_power(port, 0))
                     await steering.release()
                     await asyncio.sleep(0.3)

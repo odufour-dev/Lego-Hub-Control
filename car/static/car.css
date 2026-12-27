@@ -21,3 +21,17 @@
 #manual-tools [data-nudge] { touch-action: none; user-select: none; -webkit-user-select: none; }
 #manual-tools .held { background: var(--ok); }
 kbd { padding: 0 .3rem; border: 1px solid var(--trait); border-radius: .25rem; font: inherit; }
+
+#steering, #driving { margin-bottom: 1rem; }
+section + section { margin-top: 0; }
+summary { font-weight: 600; cursor: pointer; }
+#settings-form { display: grid; gap: 1rem; }
+#settings-form label { display: inline-flex; align-items: center; gap: .5rem; margin: .25rem 1.25rem .25rem 0; }
+#settings-form input:not([type="checkbox"]) { padding: .4rem; border: 1px solid var(--discret); border-radius: .4rem; background: var(--carte); color: inherit; font: inherit; }
+#settings-form input[type="number"] { width: 5rem; }
+#settings-form input[type="checkbox"] { accent-color: var(--action); }
+fieldset { min-width: 0; margin: 0; padding: .5rem 1rem; border: 1px solid var(--trait); border-radius: .5rem; }
+fieldset .note { margin: .25rem 0; }
+#settings-message { min-height: 1.5em; margin: 0; color: var(--ok); }
+#settings-message.error { color: var(--erreur); }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }

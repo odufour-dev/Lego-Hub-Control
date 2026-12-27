@@ -1,19 +1,22 @@
 """Mode voiture : la session seule en temps simulé, puis la page servie."""
 
 import asyncio
+import json
+from dataclasses import asdict
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer, unused_port
 from fake_hub import PORTS, PROPULSION, STEERING
 
-from car.model import FORWARD_SIGN, SPEED, SPEED_MAX, SPEED_MIN
+from car.profiles import Profile
 from car.server import OPTIONS
 from car.session import PAGE, CarSession
 from dashboard.server import create_app
 from dashboard.session import ORDER_LIFETIME
 
 CENTER, RIGHT, LEFT = -121, -41, -201  # d'après les butées du hub simulé
-FORWARD = SPEED * FORWARD_SIGN
+SPEED, SPEED_MIN, SPEED_MAX = Profile().speed_start, Profile().speed_min, Profile().speed_max
+FORWARD = -SPEED  # le sens + de ses moteurs fait reculer
 
 
 @pytest.fixture
@@ -106,7 +109,7 @@ def test_propulsion_toujours_ensemble(hub, car):
         await drive(session, -1, speed=SPEED_MAX)
         await drive(session, 0)
         first, second = (hub.motor_history(port) for port in PROPULSION)
-        assert first == second == [FORWARD, -SPEED_MAX * FORWARD_SIGN, 0]
+        assert first == second == [FORWARD, SPEED_MAX, 0]
 
     car(scenario)
 
@@ -212,8 +215,8 @@ def test_sert_sa_page_et_transmet_les_ordres(hub):
             pages = await (await browser.get("/pages")).json()
             assert [page["path"] for page in pages] == ["/", PAGE]
             assert "<h1>Hub LEGO" in await (await browser.get("/")).text()
-            assert "<h1>Voiture" in await (await browser.get(PAGE)).text()
-            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", "/static/link.js", "/static/style.css"):
+            assert ">Voiture</h1>" in await (await browser.get(PAGE)).text()
+            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", f"{PAGE}/static/profiles.js", "/static/link.js", "/static/style.css"):
                 assert (await browser.get(path)).status == 200
             async with browser.ws_connect("/live") as page:
                 await page.send_json({"action": "control", "page": PAGE})
@@ -392,3 +395,79 @@ def test_quitter_la_page_arrete_aussi_un_braquage(hub, car):
         assert hub.positions[STEERING] == stopped
 
     car(scenario)
+
+
+def profile(**changes):
+    return json.loads(json.dumps(asdict(Profile()))) | changes
+
+
+def save(session, original=None, **changes):
+    session.handle({"action": "save_profile", "id": 1, "name": original, "profile": profile(**changes)})
+    return session.reply["error"]
+
+
+def test_autre_profil_arrete_et_demande_une_calibration(hub, car):
+    async def scenario(session):
+        await drive(session, 1, 1)
+        assert save(session, name="Autre", opposite=True, reversed=False) is None
+        await drive(session, 1)  # touche encore enfoncée
+        assert session.calibration == "needed"
+        assert [hub.motor_history(port) for port in PROPULSION] == [[FORWARD, 0]] * 2
+        await calibration(session)
+        hub.history.clear()
+        await drive(session, 1)
+        assert [hub.motor_history(port) for port in PROPULSION] == [[SPEED], [-SPEED]]
+
+    car(scenario)
+
+
+def save_active(session, **changes):
+    return save(session, "Batmobile", **changes)
+
+
+def test_modifier_le_profil_actif_garde_la_calibration(hub, car):
+    async def scenario(session):
+        assert save_active(session, speed_max=100, steering_reversed=True) is None
+        assert session.calibration == "ready"
+        await drive(session, 1, 1, speed=100)
+        await asyncio.sleep(1)
+        assert hub.motor_history(PROPULSION[0]) == [-100, 0]
+        assert hub.positions[STEERING] == LEFT  # gauche et droite échangées
+        assert save_active(session, steer_half=60) is None
+        assert session.calibration == "needed"
+
+    car(scenario)
+
+
+def test_changer_de_moteur_de_direction_relache_l_ancien(hub, car):
+    async def scenario(session):
+        await asyncio.sleep(1)
+        await drive(session, 0, 1)
+        assert save_active(session, propulsion=[0x33], steering=0x32) is None
+        await asyncio.sleep(0.1)
+        stopped = hub.positions[STEERING]
+        await asyncio.sleep(1)
+        assert hub.positions[STEERING] == stopped != RIGHT
+
+    car(scenario)
+
+
+def test_profil_refuse_ne_change_rien(hub, car):
+    async def scenario(session):
+        await drive(session, 1)
+        assert "déjà pris" in save(session)
+        assert "rôle" in save_active(session, steering=0x32)
+        await drive(session, 1)
+        assert session.calibration == "ready"
+        assert hub.motor_history(PROPULSION[0]) == [FORWARD]
+
+    car(scenario)
+
+
+def test_pas_de_changement_de_profil_pendant_la_calibration(car):
+    async def scenario(session):
+        session.handle({"action": "calibrate"})
+        assert "calibration" in save_active(session, steering=0x32, propulsion=[0x33])
+        await until(lambda: session.calibration == "ready")
+
+    car(scenario, calibrate=False)

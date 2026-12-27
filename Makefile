@@ -1,6 +1,7 @@
 IMAGE := lego-hub
 DBUS := /run/dbus/system_bus_socket
-PYTHON := docker run --rm -it -v $(DBUS):$(DBUS) $(IMAGE) python -m
+PROFILS := $(CURDIR)/profils:/app/profils
+PYTHON := docker run --rm -it -v $(DBUS):$(DBUS) -v $(PROFILS):ro $(IMAGE) python -m
 
 .PHONY: build test dashboard drive run ports sensors scan motors steering
 
@@ -15,7 +16,7 @@ test:
 # Tableau de bord et page voiture, accessibles seulement depuis ce PC. Les moteurs ne tournent
 # que sur ordre donné dans la page.
 dashboard: build
-	docker run --rm -it -p 127.0.0.1:8000:8000 -v $(DBUS):$(DBUS) $(IMAGE) python -m car.server
+	docker run --rm -it -p 127.0.0.1:8000:8000 -v $(DBUS):$(DBUS) -v $(PROFILS) $(IMAGE) python -m car.server
 
 # Application (fait tourner les moteurs)
 drive: build

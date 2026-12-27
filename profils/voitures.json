@@ -1,0 +1,31 @@
+{
+  "active": "Batmobile",
+  "profiles": [
+    {
+      "name": "Batmobile",
+      "propulsion": [
+        50,
+        51
+      ],
+      "opposite": false,
+      "reversed": true,
+      "steering": 52,
+      "steering_reversed": false,
+      "steer_half": 94,
+      "steer_limit": 85,
+      "speed_min": 20,
+      "speed_max": 50,
+      "speed_start": 30,
+      "lights_front": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "lights_rear": [
+        4,
+        5
+      ]
+    }
+  ]
+}

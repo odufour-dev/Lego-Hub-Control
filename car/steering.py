@@ -2,7 +2,7 @@
 
 import asyncio
 
-from car.model import STEER_HALF, STEERING
+from car.profiles import Profile
 from lego_hub import connection
 from lego_hub.protocol import ERROR, go_to, position, request_value, set_power, watch_position
 
@@ -17,7 +17,8 @@ MIN_RANGE = 20  # en degrés : en dessous, la mesure n'est pas crédible
 class Steering:
     """Direction du modèle ; center et half (demi-course) après calibrate()."""
 
-    def __init__(self):
+    def __init__(self, profile: Profile):
+        self.port, self.default_half = profile.steering, profile.steer_half
         self.client = None  # à renseigner une fois connecté
         self.position: int | None = None
         self.center = self.half = 0
@@ -27,7 +28,7 @@ class Steering:
 
     def on_notify(self, _, data: bytearray) -> None:
         measure = position(data)
-        if measure and measure[0] == STEERING:
+        if measure and measure[0] == self.port:
             self.position = measure[1]
         elif data[2] == ERROR:
             print("  Erreur du hub :", data.hex(" "))
@@ -40,7 +41,7 @@ class Steering:
         farthest = mark = self.position  # extrême atteint ; dernier progrès net
         trace = []
         try:
-            await self.send(set_power(STEERING, power))
+            await self.send(set_power(self.port, power))
             while clock() - start < MAX_TIME:
                 await asyncio.sleep(0.02)
                 if not trace or trace[-1][1] != self.position:
@@ -58,8 +59,8 @@ class Steering:
 
     async def prepare(self) -> bool:
         """Demande au hub la position de la direction, sans rien faire bouger."""
-        await self.send(watch_position(STEERING))
-        await self.send(request_value(STEERING))
+        await self.send(watch_position(self.port))
+        await self.send(request_value(self.port))
         await asyncio.sleep(0.5)
         if self.position is None:
             print("Le hub ne donne pas la position de la direction.")
@@ -68,7 +69,7 @@ class Steering:
 
     def set_center(self) -> None:
         """Calibration à la main : les roues sont droites en ce moment."""
-        self.center, self.half = self.position, STEER_HALF
+        self.center, self.half = self.position, self.default_half
         print(f"Direction : centre {self.center} deg, réglé à la main")
 
     async def calibrate(self) -> bool:
@@ -93,7 +94,7 @@ class Steering:
 
     async def turn(self, ratio: float) -> None:
         """Braque de -1 (butée basse) à +1 (butée haute), 0 = tout droit."""
-        await self.send(go_to(STEERING, self.center + round(ratio * self.half)))
+        await self.send(go_to(self.port, self.center + round(ratio * self.half)))
 
     async def release(self) -> None:
-        await self.send(set_power(STEERING, 0))
+        await self.send(set_power(self.port, 0))

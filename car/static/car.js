@@ -7,7 +7,7 @@ const KEYS = {
   ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
 };
 const STEERING = {
-  absent: "Ce hub n'a pas les moteurs attendus pour la voiture.",
+  absent: "Ce hub n'a pas les moteurs attendus : vérifie les réglages de la voiture.",
   needed: "À calibrer à chaque connexion : les roues avant vont tourner d'une butée à l'autre.",
   running: "Calibration en cours…",
   ready: "Calibrée.",
@@ -18,7 +18,7 @@ const STEERING = {
 };
 
 const held = new Map(); // touche ou pointeur maintenu -> mouvement
-let speed = null; // { value, min, max, step }
+let speed = null; // { value, min, max, step, start }, selon le profil
 let ready = false;
 let timer = null;
 
@@ -78,12 +78,17 @@ function changeSpeed(sign) {
   if (held.size) send();
 }
 
-function show({ status, telemetry, car }) {
+function showSpeed({ active, profiles, speed_step }) {
+  const { name, speed_min: min, speed_max: max, speed_start: start } = profiles.find((profile) => profile.name === active);
+  if (speed?.name === name && speed.min === min && speed.max === max && speed.start === start) return;
+  speed = { name, min, max, start, step: speed_step, value: start };
+  changeSpeed(0);
+}
+
+function show({ status, telemetry, motors = [], car }) {
   const connected = status === "connected";
-  if (car && !speed) {
-    speed = { ...car.speed, value: car.speed.start };
-    changeSpeed(0);
-  }
+  if (car) showSpeed(car);
+  showProfiles(car, motors.flatMap(({ ports }) => ports));
   const wasReady = ready;
   ready = connected && car.calibration === "ready";
   if (wasReady && !ready) stop();
@@ -107,6 +112,7 @@ function show({ status, telemetry, car }) {
 }
 
 addEventListener("keydown", (event) => {
+  if (event.target.closest?.("#settings")) return; // saisie dans les réglages
   if (!ready || event.ctrlKey || event.altKey || event.metaKey) return;
   const move = KEYS[event.code];
   if (move) {
@@ -121,7 +127,7 @@ addEventListener("keydown", (event) => {
   event.preventDefault(); // ni défilement, ni clic sur le bouton sélectionné
 });
 addEventListener("keyup", (event) => {
-  if (ready && event.code === "Space") event.preventDefault();
+  if (ready && event.code === "Space" && !event.target.closest?.("#settings")) event.preventDefault();
   release(event.code);
 });
 for (const button of byId("pad").children) {

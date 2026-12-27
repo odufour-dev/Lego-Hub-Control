@@ -1,5 +1,6 @@
 """Lance le tableau de bord, complété par la page de la voiture."""
 
+import sys
 from pathlib import Path
 
 from car.session import PAGE, CarSession
@@ -11,4 +12,7 @@ OPTIONS = {
 }
 
 if __name__ == "__main__":
-    server.main(**OPTIONS)
+    try:
+        server.main(**OPTIONS)
+    except ValueError as error:  # fichier de profils abîmé
+        sys.exit(str(error))

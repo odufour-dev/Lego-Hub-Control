@@ -11,6 +11,7 @@ FROM base AS app
 COPY lego_hub/ lego_hub/
 COPY dashboard/ dashboard/
 COPY car/ car/
+COPY profils/ profils/
 COPY tools/ tools/
 CMD ["python", "-m", "tools.info"]
 
@@ -20,6 +21,7 @@ RUN pip install --no-cache-dir --root-user-action=ignore pytest==9.2.0
 COPY lego_hub/ lego_hub/
 COPY dashboard/ dashboard/
 COPY car/ car/
+COPY profils/ profils/
 COPY tools/ tools/
 COPY tests/ tests/
 CMD ["python", "-m", "pytest", "-q", "tests"]
