@@ -1,5 +1,6 @@
 "use strict";
 
+const GRAB = 16; // px autour du centre où l'on saisit la poignée du levier
 const RENEW = 150; // ms entre deux ordres : le serveur coupe le moteur après 500 ms
 const COLORS = [ // numéro attendu par le hub, nom, teinte affichée
   [0, "éteinte", "linear-gradient(45deg, transparent 46%, currentcolor 46% 54%, transparent 54%)"], [1, "rose", "#ff7ac0"], [2, "violet", "#9141ff"],
@@ -9,7 +10,7 @@ const COLORS = [ // numéro attendu par le hub, nom, teinte affichée
 ];
 
 const settings = new Map(); // port -> { power, sign }, gardés d'un affichage à l'autre
-let held = null; // bouton maintenu : { button, ports, timer }
+let held = null; // contrôle maintenu : { control, ports, lever, renew, timer }
 let panels = ""; // panneaux déjà affichés
 
 const byId = (id) => document.getElementById(id);
@@ -22,19 +23,29 @@ function order(message) {
 function release() {
   if (!held) return;
   clearInterval(held.timer);
-  held.button.classList.remove("held");
+  held.control.classList.remove("held");
+  held.lever.value = 0;
   order({ action: "motor", ports: held.ports, power: 0 });
   held = null;
 }
 
-function press(button, ports) {
+/** Arrêt quand la touche est lâchée ou que le contrôle perd le focus. */
+function releaseWith(control) {
+  for (const event of ["keyup", "blur"]) {
+    control.addEventListener(event, () => {
+      // le focus peut partir vers le contrôle que l'on vient de saisir
+      if (held?.control === control) release();
+    });
+  }
+}
+
+/** Fait tourner le moteur, au réglage de son panneau, jusqu'à release(). */
+function hold(control, ports, lever) {
   release();
-  const [port] = ports;
-  const { power, sign } = settings.get(port);
-  const renew = () => order({ action: "motor", ports, power: sign * settings.get(port).power });
-  if (!power) return;
-  button.classList.add("held");
-  held = { button, ports, timer: setInterval(renew, RENEW) };
+  const setting = settings.get(ports[0]);
+  const renew = () => order({ action: "motor", ports, power: setting.sign * setting.power });
+  control.classList.add("held");
+  held = { control, ports, lever, renew, timer: setInterval(renew, RENEW) };
   renew();
 }
 
@@ -44,21 +55,68 @@ function create(parent, name, properties = {}) {
   return node;
 }
 
-function runButton(panel, ports, disabled) {
+function runButton(panel, ports, disabled, lever, refresh) {
+  const start = () => {
+    if (!settings.get(ports[0]).power) return;
+    hold(button, ports, lever);
+    refresh();
+  };
   const button = create(panel, "button", {
     type: "button", className: "run", disabled, textContent: disabled ? "Moteur absent" : "Tourner (maintenir)",
   });
   button.addEventListener("pointerdown", (event) => {
-    if (event.button === 0) press(button, ports);
+    if (event.button === 0) start();
   });
   button.addEventListener("keydown", (event) => {
     if (event.key !== " " && event.key !== "Enter") return;
     event.preventDefault();
-    if (!event.repeat) press(button, ports);
+    if (!event.repeat) start();
   });
-  button.addEventListener("keyup", release);
-  button.addEventListener("blur", release);
+  releaseWith(button);
   button.addEventListener("contextmenu", (event) => event.preventDefault());
+}
+
+/** Levier à ressort : le moteur suit sa position, et s'arrête quand on le lâche. */
+function createLever(panel, ports, disabled, refresh) {
+  const setting = settings.get(ports[0]);
+  const lever = create(panel, "input", {
+    type: "range", className: "lever", min: -100, max: 100, step: 5, disabled,
+  });
+  lever.value = 0;
+  lever.setAttribute("aria-label", "Levier : puissance et sens");
+  const scale = create(panel, "div", { className: "line scale" });
+  for (const text of ["−100 %", "Levier (maintenir)", "+100 %"]) create(scale, "span", { textContent: text });
+
+  const start = () => {
+    setting.power = 0;
+    hold(lever, ports, lever);
+    refresh();
+  };
+  lever.addEventListener("pointerdown", (event) => {
+    const box = lever.getBoundingClientRect();
+    const distance = Math.abs(event.clientX - box.left - box.width / 2);
+    // un clic au bout de la piste ne doit pas lancer le moteur à fond
+    if (event.button === 0 && distance <= GRAB) start();
+  });
+  lever.addEventListener("keydown", (event) => {
+    if (event.key === "Tab") return;
+    if (!event.key.startsWith("Arrow")) event.preventDefault();
+    else if (held?.control !== lever) start();
+  });
+  lever.addEventListener("input", () => {
+    if (held?.control !== lever) {
+      lever.value = 0; // poignée non saisie, ou déjà lâchée
+      return;
+    }
+    const position = Number(lever.value);
+    setting.power = Math.abs(position);
+    if (position) setting.sign = Math.sign(position);
+    refresh();
+    held.renew();
+  });
+  releaseWith(lever);
+  lever.addEventListener("contextmenu", (event) => event.preventDefault());
+  return lever;
 }
 
 function motorPanel({ ports, opposite, ready }) {
@@ -86,17 +144,18 @@ function motorPanel({ ports, opposite, ready }) {
   const line = create(label, "span", { className: "line", textContent: "Puissance" });
   const chosen = create(line, "output", { textContent: `${setting.power} %` });
   const slider = create(label, "input", { type: "range", min: 0, max: 100, step: 5 });
-  slider.value = setting.power;
   slider.addEventListener("input", () => {
     setting.power = Number(slider.value);
-    chosen.textContent = `${setting.power} %`;
+    refresh();
   });
 
   const senses = create(panel, "div", { className: "line", textContent: "Sens" });
   const choices = create(senses, "span");
+  const radios = new Map();
   for (const [sign, text] of [[-1, " −  "], [1, " +"]]) {
     const choice = create(choices, "label");
-    const radio = create(choice, "input", { type: "radio", name: `sens-${port}`, checked: setting.sign === sign });
+    const radio = create(choice, "input", { type: "radio", name: `sens-${port}` });
+    radios.set(sign, radio);
     radio.setAttribute("aria-label", sign < 0 ? "Sens moins" : "Sens plus");
     choice.append(text);
     radio.addEventListener("change", () => {
@@ -105,9 +164,19 @@ function motorPanel({ ports, opposite, ready }) {
     });
   }
 
+  // tous les contrôles montrent le même réglage, quel que soit celui utilisé
+  function refresh() {
+    slider.value = setting.power;
+    chosen.textContent = `${setting.power} %`;
+    radios.get(setting.sign).checked = true;
+    if (held?.lever === lever && held.control !== lever) lever.value = setting.sign * setting.power;
+  }
+  const lever = createLever(panel, ports, !ready, refresh);
+  refresh();
+
   const sent = create(panel, "div", { className: "line", textContent: "Envoyé au hub" });
   create(sent, "output", { className: "sent" });
-  runButton(panel, ports, !ready);
+  runButton(panel, ports, !ready, lever, refresh);
   return panel;
 }
 
