@@ -56,8 +56,22 @@ function open() {
   socket.onmessage = (event) => show(JSON.parse(event.data));
   socket.onclose = () => {
     show({ status: "offline", ports: [] });
-    setTimeout(open, RETRY);
+    setTimeout(reopen, RETRY);
   };
+}
+
+/** Rouvre la liaison dès que le serveur répond.
+ *
+ * Firefox espace les WebSocket après des échecs, jusqu'à une minute : on
+ * vérifie donc d'abord la présence du serveur par une simple requête.
+ */
+async function reopen() {
+  try {
+    await fetch("/", { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(2000) });
+    open();
+  } catch {
+    setTimeout(reopen, RETRY);
+  }
 }
 
 element("toggle").addEventListener("click", () => {
