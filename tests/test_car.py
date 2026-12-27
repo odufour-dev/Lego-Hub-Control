@@ -213,3 +213,78 @@ def test_sert_sa_page_et_transmet_les_ordres(hub):
         assert hub.stopped
 
     asyncio.run(visit())
+
+
+async def manual(session):
+    session.handle({"action": "manual"})
+    await until(lambda: session.calibration == "manual")
+
+
+async def nudge(session, steer, duration=0.1):
+    for _ in range(round(duration / 0.1)):
+        session.handle({"action": "nudge", "steer": steer})
+        await asyncio.sleep(0.1)
+
+
+@pytest.mark.parametrize("deja_allume", [False, True])
+def test_calibration_a_la_main(hub, car, deja_allume):
+    if deja_allume:
+        hub.told = dict(hub.positions)
+
+    async def scenario(session):
+        await manual(session)
+        assert not any(hub.powers.values())  # rien ne bouge sans appui
+        await nudge(session, -1)
+        await nudge(session, 0)
+        center = hub.positions[STEERING]
+        assert center < -100
+        session.handle({"action": "center"})
+        await until(lambda: session.calibration == "ready")
+        await drive(session, 1, 1)
+        await asyncio.sleep(1)
+        assert hub.positions[STEERING] == min(center + 80, hub.stops[1])
+        assert hub.motor_history(PROPULSION[0]) == [FORWARD, 0]
+
+    car(scenario, calibrate=False)
+
+
+def test_reglage_a_la_main_s_arrete_si_la_page_se_fige(hub, car):
+    async def scenario(session):
+        await manual(session)
+        hub.history.clear()
+        await nudge(session, 1)
+        await asyncio.sleep(ORDER_LIFETIME + 0.1)
+        assert hub.motor_history(STEERING) == [25, 0]
+
+    car(scenario, calibrate=False)
+
+
+def test_pas_de_conduite_ni_de_reglage_hors_de_leur_etape(hub, car):
+    async def scenario(session):
+        await nudge(session, 1)
+        session.handle({"action": "center"})
+        await manual(session)
+        hub.history.clear()
+        await drive(session, 1, 1)
+        for steer in (2, True, "1", None, []):
+            await nudge(session, steer)
+        assert hub.history == []
+        assert session.calibration == "manual"
+
+    car(scenario, calibrate=False)
+
+
+def test_calibration_a_la_main_apres_un_echec_puis_automatique(hub, car):
+    stops, hub.stops = hub.stops, None
+
+    async def scenario(session):
+        await calibration(session)
+        assert session.calibration == "failed"
+        await manual(session)
+        hub.stops = stops
+        await nudge(session, -1)
+        await calibration(session)  # touche encore enfoncée : l'appui est annulé
+        assert session.calibration == "ready"
+        assert session.steering.center == CENTER
+
+    car(scenario, calibrate=False)

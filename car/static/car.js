@@ -11,7 +11,10 @@ const STEERING = {
   needed: "À calibrer à chaque connexion : les roues avant vont tourner d'une butée à l'autre.",
   running: "Calibration en cours…",
   ready: "Calibrée.",
-  failed: "La calibration a échoué : le détail est affiché dans le terminal. Vérifie que rien ne bloque les roues.",
+  preparing: "Lecture de la position…",
+  manual: "Mets les roues bien droites, par petits appuis sur les boutons ou en les tournant doucement avec les doigts, puis valide.",
+  centered: "Enregistrement du centre…",
+  failed: "La calibration a échoué : le détail est affiché dans le terminal. Réessaie, ou calibre à la main.",
 };
 
 const held = new Map(); // touche ou pointeur maintenu -> mouvement
@@ -25,6 +28,24 @@ function send() {
   order({
     action: "drive", direction: axis("forward", "backward"), steer: axis("right", "left"), speed: speed.value,
   });
+}
+
+let nudging = null; // réglage à la main : { button, timer }
+
+function stopNudge() {
+  if (!nudging) return;
+  clearInterval(nudging.timer);
+  nudging.button.classList.remove("held");
+  nudging = null;
+  order({ action: "nudge", steer: 0 });
+}
+
+function startNudge(button) {
+  stopNudge();
+  const renew = () => order({ action: "nudge", steer: Number(button.dataset.nudge) });
+  button.classList.add("held");
+  nudging = { button, timer: setInterval(renew, RENEW) };
+  renew();
 }
 
 /** À appeler après chaque changement de `held`. */
@@ -67,6 +88,10 @@ function show({ status, telemetry, car }) {
   ready = connected && car.calibration === "ready";
   if (wasReady && !ready) stop();
 
+  const manual = connected && car.calibration === "manual";
+  if (!manual) stopNudge();
+  byId("manual-tools").hidden = !manual;
+
   byId("steering").hidden = !connected;
   byId("driving").hidden = !ready;
   if (!connected) return;
@@ -74,7 +99,9 @@ function show({ status, telemetry, car }) {
   // zone annoncée par les lecteurs d'écran : ne l'écrire que si elle change
   if (byId("steering-text").textContent !== text) byId("steering-text").textContent = text;
   byId("calibrate").textContent = ready ? "Recalibrer" : "Calibrer la direction";
-  byId("calibrate").disabled = !car.present || car.calibration === "running";
+  const busy = !car.present || ["running", "preparing", "centered"].includes(car.calibration);
+  byId("calibrate").disabled = busy;
+  byId("manual").disabled = busy || manual;
   byId("power").textContent = `${car.power} %`;
   byId("battery").textContent = telemetry.battery === null ? "–" : `${telemetry.battery} %`;
 }
@@ -105,10 +132,28 @@ for (const button of byId("pad").children) {
 }
 for (const name of ["pointerup", "pointercancel"]) addEventListener(name, (event) => release(event.pointerId));
 // sans rien de maintenu, se taire : une autre page conduit peut-être
-const leave = () => held.size && stop();
+const leave = () => {
+  if (held.size) stop();
+  stopNudge();
+};
 for (const name of ["blur", "pagehide"]) addEventListener(name, leave);
 document.addEventListener("visibilitychange", leave);
 
+for (const button of document.querySelectorAll("[data-nudge]")) {
+  button.addEventListener("pointerdown", (event) => event.button === 0 && startNudge(button));
+  button.addEventListener("keydown", (event) => {
+    if (event.key !== " " && event.key !== "Enter") return;
+    event.preventDefault();
+    if (!event.repeat) startNudge(button);
+  });
+  for (const name of ["keyup", "blur"]) {
+    button.addEventListener(name, () => nudging?.button === button && stopNudge());
+  }
+  button.addEventListener("contextmenu", (event) => event.preventDefault());
+}
+for (const name of ["pointerup", "pointercancel"]) addEventListener(name, stopNudge);
+byId("manual").addEventListener("click", () => order({ action: "manual" }));
+byId("center").addEventListener("click", () => order({ action: "center" }));
 byId("calibrate").addEventListener("click", () => order({ action: "calibrate" }));
 byId("slower").addEventListener("click", () => changeSpeed(-1));
 byId("faster").addEventListener("click", () => changeSpeed(1));

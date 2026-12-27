@@ -23,6 +23,8 @@ class FakeHub:
         self.failures = []  # une erreur par connexion à faire échouer
         self.refusals = []  # une erreur par abonnement à refuser
         self.stops = (-215, -27)  # butées de la direction, None si absentes
+        self.steering_speed = 1.0  # < 1 : direction plus lente
+        self.jitter = 0  # degrés de tremblement quand la direction force en butée
         self.connections = 0
         self.connected = False
         self.positions = {0x32: 0, 0x33: 0, STEERING: -100}
@@ -159,15 +161,20 @@ class FakeClient:
 
     async def _move(self):
         hub = self.hub
+        shake = 0
         while self.is_connected:
             await asyncio.sleep(STEP)
+            shake = hub.jitter - shake
             for port, before in list(hub.positions.items()):
                 after = before + hub.powers[port] // 5
                 if port == STEERING:
+                    after = before + round(hub.powers[port] // 5 * hub.steering_speed)
                     if hub.goal is not None:
                         after = before + max(-10, min(10, hub.goal - before))
                     if hub.stops:
                         after = max(hub.stops[0], min(hub.stops[1], after))
+                        if hub.powers[port] and after in hub.stops:
+                            after -= shake if hub.powers[port] > 0 else -shake
                 if after != before:
                     hub.positions[port] = after
                     if port in self.watched and self.is_connected:

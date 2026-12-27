@@ -20,6 +20,12 @@
       <h2>Direction</h2>
       <p id="steering-text" role="status"></p>
       <button id="calibrate" type="button">Calibrer la direction</button>
+      <button id="manual" type="button" class="outline">Calibrer à la main</button>
+      <div id="manual-tools" hidden>
+        <button type="button" data-nudge="-1">◀ Tourner à gauche</button>
+        <button type="button" data-nudge="1">Tourner à droite ▶</button>
+        <button id="center" type="button">Les roues sont droites</button>
+      </div>
     </section>
     <section id="driving" hidden>
       <h2>Conduite</h2>

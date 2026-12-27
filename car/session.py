@@ -16,6 +16,7 @@ from car.model import (
     STEER_LIMIT,
     STEERING,
 )
+from car.steering import POWER as STEERING_POWER
 from car.steering import Steering
 from dashboard.session import CONNECTED, ORDER_CHECK, ORDER_LIFETIME, Session
 from lego_hub.connection import send
@@ -23,6 +24,9 @@ from lego_hub.protocol import set_power
 
 # États de la direction : la conduite n'est possible qu'une fois « ready »
 NEEDED, RUNNING, READY, FAILED = "needed", "running", "ready", "failed"
+# Calibration à la main : lecture de la position, réglage, puis validation
+PREPARING, MANUAL, CENTERED = "preparing", "manual", "centered"
+BUSY = {RUNNING, PREPARING, CENTERED}  # le programme agit seul, pour un court moment
 
 
 class CarSession(Session):
@@ -38,7 +42,9 @@ class CarSession(Session):
         self.steering = Steering()
         self.calibration = NEEDED
         self.power = self.steer = 0  # derniers ordres transmis
+        self.nudge = 0  # puissance envoyée à la direction, réglage à la main
         self._wanted = (0, 0, 0.0)  # puissance, braquage, échéance
+        self._nudge_wanted = (0, 0.0)  # puissance, échéance
 
     def snapshot(self) -> dict:
         state = super().snapshot()
@@ -63,16 +69,38 @@ class CarSession(Session):
     def handle(self, order: dict) -> None:
         action = order.get("action")
         if action == "calibrate":
-            self.order_calibration()
+            self.order_calibration(RUNNING)
+        elif action == "manual":
+            self.order_calibration(PREPARING)
+        elif action == "nudge":
+            self.order_nudge(order.get("steer"))
+        elif action == "center":
+            self.order_center()
         elif action == "drive":
             self.order_drive(order.get("direction"), order.get("steer"), order.get("speed"))
 
-    def order_calibration(self) -> None:
-        if self.status == CONNECTED and self._present() and self.calibration != RUNNING:
-            self.calibration = RUNNING  # bloque la conduite tout de suite
+    def order_calibration(self, state: str) -> None:
+        """Commence une calibration, automatique (RUNNING) ou à la main (PREPARING)."""
+        if self.status == CONNECTED and self._present() and self.calibration not in BUSY:
+            self.calibration = state  # bloque la conduite tout de suite
             self._wanted = (0, 0, 0.0)
+            self._nudge_wanted = (0, 0.0)
             self._ordered.set()
             self._on_change()
+
+    def order_nudge(self, steer: object) -> None:
+        """Tourne la direction à droite (1) ou à gauche (-1), pour un court délai."""
+        if type(steer) is int and abs(steer) <= 1 and self.calibration == MANUAL:
+            deadline = asyncio.get_running_loop().time() + ORDER_LIFETIME
+            self._nudge_wanted = (steer * RIGHT_SIGN * STEERING_POWER, deadline)
+            self._ordered.set()
+
+    def order_center(self) -> None:
+        """Les roues sont droites : en faire le centre de la direction."""
+        if self.calibration == MANUAL:
+            self.calibration = CENTERED
+            self._nudge_wanted = (0, 0.0)
+            self._ordered.set()
 
     def order_drive(self, direction: object, steer: object, speed: object) -> None:
         """Avance (1), recule (-1) ou s'arrête (0), en braquant à droite (1) ou à gauche (-1).
@@ -106,12 +134,10 @@ class CarSession(Session):
                 self._ordered.clear()
                 power, steer, deadline = self._wanted
                 await self._propel(client, power if clock() < deadline else 0)
-                if self.calibration == RUNNING:
-                    done = await steering.calibrate()
-                    self.steer = 0
-                    if done:
-                        await steering.turn(0)
-                    self.calibration = READY if done else FAILED
+                nudge, nudge_deadline = self._nudge_wanted
+                await self._nudge(client, nudge if clock() < nudge_deadline else 0)
+                if self.calibration in BUSY:
+                    await self._calibrate()
                     self._on_change()
                 elif steer != self.steer:
                     self.steer = steer
@@ -125,6 +151,27 @@ class CarSession(Session):
                 if client.is_connected and self._is_motor(port):
                     with suppress(Exception):  # tenter d'arrêter aussi les autres
                         await send(client, set_power(port, 0))
+
+    async def _calibrate(self) -> None:
+        """Exécute l'étape de calibration en cours."""
+        self.steer = 0
+        if self.calibration == PREPARING:
+            await self.steering.release()  # pour pouvoir aussi tourner les roues à la main
+            self.calibration = MANUAL if await self.steering.prepare() else FAILED
+            return
+        if self.calibration == CENTERED:
+            await asyncio.sleep(0.3)  # laisse la direction s'immobiliser
+            self.steering.set_center()
+        elif not await self.steering.calibrate():
+            self.calibration = FAILED
+            return
+        await self.steering.turn(0)
+        self.calibration = READY
+
+    async def _nudge(self, client: BleakClient, power: int) -> None:
+        if power != self.nudge:
+            self.nudge = power
+            await send(client, set_power(STEERING, power))
 
     async def _propel(self, client: BleakClient, power: int) -> None:
         """Même consigne aux moteurs de propulsion, liés mécaniquement."""

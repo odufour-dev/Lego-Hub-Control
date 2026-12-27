@@ -93,6 +93,9 @@ Garder les roues en l'air pour les essais.
 d'abord sur « Calibrer la direction » : les roues avant tournent d'une butée à
 l'autre, puis se redressent. La conduite n'est possible qu'ensuite.
 
+Si cela échoue, « Calibrer à la main » : mettre les roues droites avec les deux
+boutons, ou avec les doigts, puis valider.
+
 | Touche | Action |
 |---|---|
 | flèches ou ZQSD (maintenir) | avancer, reculer, braquer |
