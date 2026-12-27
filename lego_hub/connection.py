@@ -16,6 +16,17 @@ CONNECT_TIMEOUT = 5
 SUBSCRIBE_TIMEOUT = 10
 
 
+def _ignore_aborted_write(loop: asyncio.AbstractEventLoop, context: dict) -> None:
+    """Masque l'écriture ratée que bleak laisse après une connexion abandonnée.
+
+    Sans effet, mais Python l'afficherait comme une erreur en fin de programme.
+    """
+    unread = "never retrieved" in context.get("message", "")
+    if unread and isinstance(context.get("exception"), BrokenPipeError):
+        return
+    loop.default_exception_handler(context)
+
+
 @asynccontextmanager
 async def connect(on_notify):
     """Cherche le hub, s'y connecte et s'abonne à ses messages.
@@ -41,6 +52,7 @@ async def connect(on_notify):
                 await candidate.start_notify(LWP3_CHAR, on_notify)
         except (TimeoutError, BleakError) as error:
             print(f"Connexion {attempt}/{CONNECT_ATTEMPTS} échouée : {error!r}")
+            asyncio.get_running_loop().set_exception_handler(_ignore_aborted_write)
             if candidate.is_connected:
                 await candidate.disconnect()
             continue
