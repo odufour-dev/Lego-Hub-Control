@@ -98,6 +98,8 @@ utilisé directement avec `bleak`.
   connexions sont plus fiables avec.
 - Le zéro des moteurs peut changer quand le hub s'éteint : recalibrer la
   direction à chaque session.
+- Le hub n'envoie la position d'un moteur que si elle a changé depuis son
+  dernier envoi, même d'une session à l'autre : la demander explicitement.
 - Si le programme s'interrompt, la liaison se ferme et les roues s'arrêtent tout
   de suite. Sortie de portée : non testé (issue #14).
 - Le hub déclare certaines sorties en lecture seule alors qu'elles se pilotent

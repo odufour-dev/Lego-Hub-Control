@@ -4,7 +4,7 @@ import asyncio
 
 from car.model import STEERING
 from lego_hub import connection
-from lego_hub.protocol import ERROR, go_to, position, set_power, watch_position
+from lego_hub.protocol import ERROR, go_to, position, request_value, set_power, watch_position
 
 POWER = 25  # puissance de recherche des butées, en %
 STALL, MAX_TIME = 0.25, 2.0  # secondes
@@ -49,6 +49,7 @@ class Steering:
     async def calibrate(self) -> bool:
         await asyncio.sleep(1)
         await self.send(watch_position(STEERING))
+        await self.send(request_value(STEERING))
         await asyncio.sleep(0.5)
         if self.position is None:
             print("Le hub ne donne pas la position de la direction.")

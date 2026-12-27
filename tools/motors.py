@@ -4,7 +4,7 @@ import asyncio
 import sys
 
 from lego_hub.connection import connect, send
-from lego_hub.protocol import ERROR, position, set_power, watch_position
+from lego_hub.protocol import ERROR, position, request_value, set_power, watch_position
 
 MOTORS = (0x32, 0x33, 0x34)
 POWER, DURATION, PAUSE = 25, 0.5, 2
@@ -27,6 +27,7 @@ async def main() -> int:
         await asyncio.sleep(1)
         for port in MOTORS:
             await send(client, watch_position(port))
+            await send(client, request_value(port))
         await asyncio.sleep(1)
 
         try:
