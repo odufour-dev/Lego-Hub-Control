@@ -106,7 +106,7 @@ utilisé directement avec `bleak`.
 | `0x3a` | inclinaison : toujours à zéro, la calculer avec `tilt()` |
 | `0x3b` | orientation, non étudiée |
 | `0x3c` | tension de la batterie |
-| `0x3f` | LED du hub |
+| `0x3f` | LED du hub : couleurs 0 (éteinte) à 10 |
 
 - Une connexion réussie prend moins de 2 s, mais elle se bloque parfois à la
   découverte des services. Cause inconnue ; `connect()` réessaie.

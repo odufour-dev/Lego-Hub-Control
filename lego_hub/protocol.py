@@ -13,7 +13,7 @@ PROP_FIRMWARE, PROP_BATTERY = 0x03, 0x06
 MODE_POWER, MODE_POS = 0, 2
 
 LED_DEVICE = 0x17
-LED_COLORS = range(11)  # 0 : éteinte ; seules celles de COLORS ont été vérifiées
+LED_COLORS = range(11)  # 0 : éteinte ; toutes vérifiées sur le vrai hub
 COLORS = {"rouge": 9, "vert": 6, "bleu": 3}
 
 DEVICES = {
