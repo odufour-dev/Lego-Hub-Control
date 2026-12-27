@@ -154,3 +154,7 @@ select { padding: .4rem; border: 1px solid var(--discret); border-radius: .4rem;
 }
 .intensity { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-bottom: 1rem; }
 .intensity input { flex: 0 1 16rem; accent-color: var(--action); }
+
+nav { display: flex; gap: .25rem; }
+nav a { padding: .25rem .75rem; border-radius: .4rem; color: var(--action); }
+nav a[aria-current] { background: var(--trait); color: var(--texte); text-decoration: none; }

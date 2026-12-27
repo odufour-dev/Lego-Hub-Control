@@ -12,8 +12,7 @@ toutes les sorties du boîtier.
 |---|---|---|
 | `make build` | construit l'image Docker | non |
 | `make test` | tests automatiques, avec un hub simulé | non |
-| `make dashboard` | tableau de bord web, sur `http://localhost:8000` | **sur ordre** |
-| `make car` | mode voiture : page web de conduite, même adresse | **oui** |
+| `make dashboard` | tableau de bord web et page voiture, sur `http://localhost:8000` | **sur ordre** |
 | `make run` | infos du hub et test de sa LED | non |
 | `make ports` | décrit les ports (lecture seule) | non |
 | `make sensors` | mesures brutes des capteurs (lecture seule) | non |
@@ -49,9 +48,10 @@ Quatre familles à ne pas mélanger :
   contrôle, car la page commande les moteurs. Un ordre de moteur expire en 0,5 s
   s'il n'est pas renouvelé : une page fermée ou figée ne laisse rien tourner ;
 - **application** (`car/`) : propre au modèle, comme les moteurs couplés et la
-  direction. Câblage et sens de marche sont dans `model.py`. Sa page web (`server.py`,
-  `session.py`, `static/`) prolonge celle du tableau de bord, dont elle est la
-  seule à dépendre : l'inverse est interdit ;
+  direction. Câblage et sens de marche sont dans `model.py`. `server.py` lance le
+  tableau de bord en y ajoutant la page voiture (`session.py`, `static/`). Une
+  seule page à la fois commande les moteurs. `dashboard/` n'importe rien de
+  `car/` ;
 - **outils** (`tools/`) : test et debug, à conserver.
 
 `tests/` contient les tests automatiques, lancés aussi sur chaque PR. Le hub

@@ -283,30 +283,12 @@ class Session:
             self._on_change()
 
     async def _obey(self, client: BleakClient) -> None:
-        """Transmet les ordres au hub, et arrête les moteurs à leur échéance."""
-        clock = asyncio.get_running_loop().time
+        """Transmet les ordres au hub jusqu'à la perte de la liaison."""
         try:
             while client.is_connected:
                 self._ordered.clear()
-                for port, (power, deadline) in list(self._orders.items()):
-                    wanted = power if clock() < deadline else 0
-                    if wanted != self.powers.get(port, 0):
-                        self.powers[port] = wanted  # avant l'envoi : voir finally
-                        await send(client, set_power(port, wanted))
-                        self._on_change()
-                port, color = self._port_of(LED_DEVICE), self._led_order
-                if port is not None and color is not None:
-                    self.led, self._led_order = color, None
-                    await send(client, set_led(port, color))
-                    self._on_change()
-                port, lights = self._port_of(LIGHTS_DEVICE), self._lights_order
-                if port is not None and lights:
-                    self._lights_order = {}
-                    self.lights.update(lights)
-                    for intensity in set(lights.values()):  # une trame par intensité
-                        leds = [led for led, value in lights.items() if value == intensity]
-                        await send(client, set_lights(port, leds, intensity))
-                    self._on_change()
+                await self._apply_motors(client)
+                await self._apply_lights(client)
                 with suppress(TimeoutError):
                     async with asyncio.timeout(ORDER_CHECK):
                         await self._ordered.wait()
@@ -315,6 +297,33 @@ class Session:
                 if client.is_connected:
                     with suppress(Exception):  # tenter d'arrêter aussi les autres
                         await send(client, set_power(port, 0))
+
+    async def _set_power(self, client: BleakClient, port: int, power: int) -> None:
+        if power != self.powers.get(port, 0):
+            self.powers[port] = power  # avant l'envoi : voir _obey()
+            await send(client, set_power(port, power))
+            self._on_change()
+
+    async def _apply_motors(self, client: BleakClient) -> None:
+        """Transmet les ordres des moteurs, et les arrête à leur échéance."""
+        now = asyncio.get_running_loop().time()
+        for port, (power, deadline) in list(self._orders.items()):
+            await self._set_power(client, port, power if now < deadline else 0)
+
+    async def _apply_lights(self, client: BleakClient) -> None:
+        port, color = self._port_of(LED_DEVICE), self._led_order
+        if port is not None and color is not None:
+            self.led, self._led_order = color, None
+            await send(client, set_led(port, color))
+            self._on_change()
+        port, lights = self._port_of(LIGHTS_DEVICE), self._lights_order
+        if port is not None and lights:
+            self._lights_order = {}
+            self.lights.update(lights)
+            for intensity in set(lights.values()):  # une trame par intensité
+                leds = [led for led, value in lights.items() if value == intensity]
+                await send(client, set_lights(port, leds, intensity))
+            self._on_change()
 
     async def _run(self) -> None:
         self._set(SEARCHING)

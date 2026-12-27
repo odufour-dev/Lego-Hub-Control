@@ -8,7 +8,7 @@ from fake_hub import PORTS, PROPULSION, STEERING
 
 from car.model import FORWARD_SIGN, SPEED, SPEED_MAX, SPEED_MIN
 from car.server import OPTIONS
-from car.session import CarSession
+from car.session import PAGE, CarSession
 from dashboard.server import create_app
 from dashboard.session import ORDER_LIFETIME
 
@@ -23,6 +23,7 @@ def car(hub, run):
     def play(scenario, calibrate=True):
         async def connected():
             session = CarSession(lambda: None)
+            open_page(session, PAGE)
             session.start()
             try:
                 await until(lambda: len(session.ports) == len(PORTS))
@@ -38,6 +39,14 @@ def car(hub, run):
         run(connected())
 
     return play
+
+
+def open_page(session, page):
+    session.handle({"action": "control", "page": page})
+
+
+def motor(session, ports, power):
+    session.handle({"action": "motor", "ports": ports, "power": power, "inverted": False})
 
 
 async def until(condition):
@@ -200,10 +209,14 @@ def test_sert_sa_page_et_transmet_les_ordres(hub):
         port = unused_port()
         server = TestServer(create_app(port, **OPTIONS), host="127.0.0.1", port=port)
         async with TestClient(server) as browser, asyncio.timeout(10):
-            assert "Voiture" in await (await browser.get("/")).text()
-            for path in ("/page/car.js", "/page/car.css", "/static/link.js", "/static/style.css"):
+            pages = await (await browser.get("/pages")).json()
+            assert [page["path"] for page in pages] == ["/", PAGE]
+            assert "<h1>Hub LEGO" in await (await browser.get("/")).text()
+            assert "<h1>Voiture" in await (await browser.get(PAGE)).text()
+            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", "/static/link.js", "/static/style.css"):
                 assert (await browser.get(path)).status == 200
             async with browser.ws_connect("/live") as page:
+                await page.send_json({"action": "control", "page": PAGE})
                 await page.send_json({"action": "connect"})
                 while not (await page.receive_json())["car"]["present"]:
                     pass
@@ -288,3 +301,94 @@ def test_calibration_a_la_main_apres_un_echec_puis_automatique(hub, car):
         assert session.steering.center == CENTER
 
     car(scenario, calibrate=False)
+
+
+def test_changer_de_page_arrete_les_moteurs(hub, car):
+    async def scenario(session):
+        await drive(session, 1)
+        open_page(session, "/")
+        await drive(session, 1)  # la page voiture insiste
+        assert [hub.motor_history(port) for port in PROPULSION] == [[FORWARD, 0]] * 2
+        hub.history.clear()
+        motor(session, [STEERING], 25)
+        await asyncio.sleep(0.1)
+        open_page(session, PAGE)
+        motor(session, [STEERING], 25)  # le tableau de bord insiste
+        await asyncio.sleep(0.1)
+        assert hub.motor_history(STEERING) == [25, 0]
+        assert hub.motor_history(*PROPULSION) == []
+
+    car(scenario)
+
+
+def test_reprendre_la_main_sans_changer_de_page_ne_coupe_rien(hub, car):
+    async def scenario(session):
+        await drive(session, 1)
+        open_page(session, PAGE)
+        open_page(session, "/inconnue")
+        open_page(session, None)
+        await drive(session, 1)
+        assert hub.motor_history(PROPULSION[0]) == [FORWARD]
+
+    car(scenario)
+
+
+def test_calibration_gardee_et_roues_replacees(hub, car):
+    async def scenario(session):
+        open_page(session, "/")
+        motor(session, [STEERING], 25)
+        await asyncio.sleep(1)
+        assert hub.positions[STEERING] != CENTER
+        open_page(session, PAGE)
+        await asyncio.sleep(0.5)
+        assert session.calibration == "ready"
+        assert hub.positions[STEERING] != CENTER  # ouvrir la page ne bouge rien
+        await drive(session, 1)
+        await asyncio.sleep(1)
+        assert hub.positions[STEERING] == CENTER
+
+    car(scenario)
+
+
+def test_calibration_finie_avant_de_rendre_les_moteurs(hub, car):
+    async def scenario(session):
+        session.handle({"action": "calibrate"})
+        await until(lambda: hub.powers[STEERING])
+        open_page(session, "/")
+        for port in (PROPULSION[0], STEERING):
+            motor(session, [port], 50)
+        await until(lambda: session.calibration == "ready")
+        assert session.steering.center == CENTER
+        assert hub.motor_history(*PROPULSION) == []
+        hub.history.clear()
+        motor(session, [PROPULSION[0]], 25)
+        await asyncio.sleep(0.1)
+        assert hub.motor_history(PROPULSION[0]) == [25]
+
+    car(scenario, calibrate=False)
+
+
+def test_led_disponibles_depuis_les_deux_pages(hub, car):
+    async def scenario(session):
+        session.handle({"action": "lights", "leds": [0], "intensity": 50})
+        await asyncio.sleep(0.1)
+        open_page(session, "/")
+        session.handle({"action": "lights", "leds": [1], "intensity": 20})
+        await asyncio.sleep(0.1)
+        assert hub.lights == [50, 20, 0, 0, 0, 0]
+
+    car(scenario)
+
+
+def test_quitter_la_page_arrete_aussi_un_braquage(hub, car):
+    async def scenario(session):
+        await asyncio.sleep(1)  # roues revenues au centre
+        await drive(session, 0, 1)  # le braquage complet dure plus longtemps
+        open_page(session, "/")
+        await asyncio.sleep(0.1)
+        stopped = hub.positions[STEERING]
+        assert CENTER < stopped < RIGHT
+        await asyncio.sleep(1)
+        assert hub.positions[STEERING] == stopped
+
+    car(scenario)

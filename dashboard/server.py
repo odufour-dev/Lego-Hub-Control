@@ -93,29 +93,43 @@ async def close_pages(app: web.Application) -> None:
 
 
 def create_app(
-    port: int = PORT, session: type[Session] = Session, page: Path = STATIC
+    port: int = PORT,
+    session: type[Session] = Session,
+    extra_pages: dict[str, tuple[str, Path]] | None = None,
 ) -> web.Application:
-    """`session` et `page` (dossier) permettent à une application d'avoir sa propre page."""
+    """`extra_pages` : pages d'une application, par adresse, avec leur titre et leur dossier.
 
-    async def index(_: web.Request) -> web.FileResponse:
-        return web.FileResponse(page / "index.html")
+    Le dossier d'une page est servi sous `<adresse>/static`.
+    """
+    pages = {"/": ("Tableau de bord", STATIC)} | (extra_pages or {})
+
+    def page(folder: Path):
+        async def serve(_: web.Request) -> web.FileResponse:
+            return web.FileResponse(folder / "index.html")
+
+        return serve
+
+    async def page_list(_: web.Request) -> web.Response:
+        """Pour les liens d'une page à l'autre."""
+        return web.json_response([{"path": path, "title": pages[path][0]} for path in pages])
 
     app = web.Application(middlewares=[local_only])
     app[HOSTS] = frozenset({f"localhost:{port}", f"127.0.0.1:{port}"})
     app[PAGES] = set()
     app[CHANGED] = asyncio.Event()
     app[SESSION] = session(app[CHANGED].set)
-    app.router.add_get("/", index)
     app.router.add_get("/live", live)
-    app.router.add_static("/static", STATIC)
-    app.router.add_static("/page", page)
+    app.router.add_get("/pages", page_list)
+    for path, (_, folder) in pages.items():
+        app.router.add_get(path, page(folder))
+        app.router.add_static(f"{path.rstrip('/')}/static", folder)
     app.cleanup_ctx.append(lifetime)
     app.on_shutdown.append(close_pages)
     return app
 
 
-def main(title: str = "Tableau de bord", **options) -> None:
-    print(f"{title} : http://localhost:{PORT} (Ctrl+C pour quitter)")
+def main(**options) -> None:
+    print(f"Tableau de bord : http://localhost:{PORT} (Ctrl+C pour quitter)")
     # Le conteneur écoute partout, mais Docker ne publie le port que sur le PC
     web.run_app(create_app(**options), port=PORT, print=None)
 
