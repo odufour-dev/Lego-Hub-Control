@@ -74,8 +74,17 @@ def go_to(port: int, angle: int, speed: int = 30, max_power: int = 40) -> bytes:
 
 
 def watch_position(port: int) -> bytes:
-    """Demande au hub de notifier la position d'un moteur à chaque degré."""
+    """Demande au hub de notifier la position d'un moteur à chaque degré.
+
+    Le hub se tait tant que la position n'a pas changé depuis son dernier envoi,
+    même lors d'une session précédente : la demander avec request_value().
+    """
     return message(INPUT_FORMAT, port, MODE_POS, 1, 0, 0, 0, 1)
+
+
+def request_value(port: int) -> bytes:
+    """Demande la valeur actuelle d'un port, dans le mode suivi."""
+    return message(PORT_INFO, port, 0x00)
 
 
 def attached_device(data: bytes) -> tuple[int, int] | None:
