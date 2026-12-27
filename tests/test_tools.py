@@ -1,0 +1,29 @@
+from tools import info, motors, ports, steering
+
+
+def test_info(hub, run, capsys):
+    assert run(info.main()) == 0
+    sortie = capsys.readouterr().out
+    assert "Firmware : 1.8.02.0000" in sortie
+    assert "Batterie : 64 %" in sortie
+    assert [f[7] for f in hub.frames if f[2] == 0x81] == list(info.COLORS.values())
+
+
+def test_ports_ne_commande_rien(hub, run, capsys):
+    assert run(ports.main()) == 0
+    assert "POWER" in capsys.readouterr().out
+    assert not any(frame[2] == 0x81 for frame in hub.frames)
+
+
+def test_moteurs_un_par_un_puis_arret(hub, run, capsys):
+    hub.told = dict(hub.positions)
+    assert run(motors.main()) == 0
+    assert "None" not in capsys.readouterr().out
+    assert [p for _, p, value in hub.history if value] == list(motors.MOTORS)
+    assert hub.stopped
+
+
+def test_direction(hub, run):
+    assert run(steering.main()) == 0
+    assert hub.positions[0x34] == -121
+    assert hub.stopped

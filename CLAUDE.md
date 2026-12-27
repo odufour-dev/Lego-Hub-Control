@@ -11,6 +11,7 @@ toutes les sorties du boîtier.
 | Commande | Effet | Moteurs |
 |---|---|---|
 | `make build` | construit l'image Docker | non |
+| `make test` | tests automatiques, avec un hub simulé | non |
 | `make run` | infos du hub et test de sa LED | non |
 | `make ports` | décrit les ports (lecture seule) | non |
 | `make scan` | liste les appareils Bluetooth visibles | non |
@@ -42,13 +43,17 @@ Trois familles à ne pas mélanger :
   direction. Câblage et sens de marche sont dans `model.py` ;
 - **outils** (`tools/`) : test et debug, à conserver.
 
+`tests/` contient les tests automatiques, lancés aussi sur chaque PR. Le hub
+simulé (`fake_hub.py`) reproduit ce qui a été observé sur le vrai : le compléter
+à chaque découverte. Pour un bug, écrire d'abord le test qui échoue.
+
 ## Méthode de travail : GitHub Flow
 
 1. Partir d'une issue. Proposer les nouvelles issues et milestones à
    l'utilisateur, et attendre son accord avant de les créer.
 2. Créer une branche courte depuis `main` à jour : `<préfixe>/<numéro>-<sujet>`
    (voir les conventions ci-dessous).
-3. Ouvrir une PR avec `Closes #<numéro>`, qui dit ce qui a été vérifié, et si
+3. Lancer `make test`, puis ouvrir une PR avec `Closes #<numéro>`, qui dit ce qui a été vérifié, et si
    c'était sur le vrai hub ou en simulation.
 4. L'utilisateur relit et fusionne (squash). Claude ne fusionne jamais et ne
    pousse jamais sur `main`.

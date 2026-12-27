@@ -2,10 +2,15 @@ IMAGE := lego-hub
 DBUS := /run/dbus/system_bus_socket
 PYTHON := docker run --rm -it -v $(DBUS):$(DBUS) $(IMAGE) python -m
 
-.PHONY: build drive run ports scan motors steering
+.PHONY: build test drive run ports scan motors steering
 
 build:
-	docker build -t $(IMAGE) .
+	docker build --target app -t $(IMAGE) .
+
+# Tests automatiques, avec un hub simulé
+test:
+	docker build --target test -t $(IMAGE)-test .
+	docker run --rm $(IMAGE)-test
 
 # Application (fait tourner les moteurs)
 drive: build
