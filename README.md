@@ -45,14 +45,13 @@ PC.
 | Commande | Effet | Moteurs |
 |---|---|---|
 | `make test` | tests automatiques, sans hub | non |
-| `make dashboard` | tableau de bord web | **sur ordre** |
+| `make dashboard` | tableau de bord web et page voiture | **sur ordre** |
 | `make run` | informations du hub et test de sa LED | non |
 | `make ports` | description détaillée des ports | non |
 | `make sensors` | mesures brutes des capteurs | non |
 | `make scan` | liste des appareils Bluetooth visibles | non |
 | `make motors` | essai des moteurs un par un | **oui** |
 | `make steering` | calibration de la direction | **oui** |
-| `make car` | page web de conduite de la voiture | **oui** |
 | `make drive` | conduite au clavier | **oui** |
 
 > **Attention :** avant une commande qui fait tourner les moteurs, poser le
@@ -87,10 +86,13 @@ s'ils sont couplés. Ces réglages sont à refaire à chaque lancement de
 
 Garder les roues en l'air pour les essais.
 
-### Mode voiture
+### Page voiture
 
-`make car`, puis ouvrir <http://localhost:8000>. À chaque connexion, cliquer
-d'abord sur « Calibrer la direction » : les roues avant tournent d'une butée à
+Le lien « Voiture », en haut du tableau de bord, mène à la page de conduite. Le
+hub reste connecté et la direction calibrée quand on passe d'une page à l'autre.
+Une seule page à la fois commande les moteurs : en changer les arrête.
+
+À chaque connexion, cliquer d'abord sur « Calibrer la direction » : les roues avant tournent d'une butée à
 l'autre, puis se redressent. La conduite n'est possible qu'ensuite.
 
 Si cela échoue, « Calibrer à la main » : mettre les roues droites avec les deux

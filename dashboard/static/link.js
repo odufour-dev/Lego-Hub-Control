@@ -41,6 +41,21 @@ function showLink(status) {
   byId("toggle").disabled = status === "offline";
 }
 
+/** Demande la main sur les moteurs : une seule page à la fois les commande. */
+function takeControl() {
+  if (document.visibilityState === "visible") order({ action: "control", page: location.pathname });
+}
+
+/** Liens vers les autres pages du serveur, s'il en a. */
+async function showPages() {
+  const pages = await (await fetch("/pages")).json();
+  if (pages.length < 2) return;
+  for (const { path, title } of pages) {
+    const link = create(byId("pages"), "a", { href: path, textContent: title });
+    if (path === location.pathname) link.setAttribute("aria-current", "page");
+  }
+}
+
 /** Transmet chaque message du serveur à show(), que chaque page définit. */
 function receive(state) {
   showLink(state.status);
@@ -49,6 +64,7 @@ function receive(state) {
 
 function openLink() {
   socket = new WebSocket(`ws://${location.host}/live`);
+  socket.onopen = takeControl;
   socket.onmessage = (event) => receive(JSON.parse(event.data));
   socket.onclose = () => {
     receive({ status: "offline" });
@@ -71,3 +87,6 @@ async function reopen() {
 }
 
 byId("toggle").addEventListener("click", () => order({ action: byId("toggle").dataset.action }));
+addEventListener("focus", takeControl);
+document.addEventListener("visibilitychange", takeControl);
+showPages();
