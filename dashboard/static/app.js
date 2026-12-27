@@ -14,10 +14,15 @@ const RETRY = 1000; // ms avant de retenter de joindre le serveur
 const element = (id) => document.getElementById(id);
 const hex = (number) => "0x" + number.toString(16).padStart(2, "0");
 let socket;
-let status = "offline";
+let shown = ""; // état et ports déjà affichés
 
-function show(state) {
-  status = state.status;
+function show({ status, ports, telemetry }) {
+  showTelemetry(status === "connected" ? telemetry : null);
+  // dix messages par seconde : ne redessiner le reste que s'il a changé
+  const wanted = JSON.stringify([status, ports]);
+  if (wanted === shown) return;
+  shown = wanted;
+
   const [label, hint] = STATES[status];
   element("status").textContent = label;
   element("status").dataset.status = status;
@@ -29,9 +34,9 @@ function show(state) {
   element("toggle").dataset.action = active ? "disconnect" : "connect";
   element("toggle").disabled = status === "offline";
 
-  element("ports").hidden = state.ports.length === 0;
-  element("count").textContent = `(${state.ports.length})`;
-  element("rows").replaceChildren(...state.ports.map(row));
+  element("ports").hidden = ports.length === 0;
+  element("count").textContent = `(${ports.length})`;
+  element("rows").replaceChildren(...ports.map(row));
 }
 
 function row({ port, type, name }) {

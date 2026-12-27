@@ -48,6 +48,7 @@ PC.
 | `make dashboard` | tableau de bord web | non |
 | `make run` | informations du hub et test de sa LED | non |
 | `make ports` | description détaillée des ports | non |
+| `make sensors` | mesures brutes des capteurs | non |
 | `make scan` | liste des appareils Bluetooth visibles | non |
 | `make motors` | essai des moteurs un par un | **oui** |
 | `make steering` | calibration de la direction | **oui** |
@@ -61,8 +62,9 @@ PC.
 ### Tableau de bord
 
 `make dashboard`, puis ouvrir <http://localhost:8000>. La page n'est accessible
-que depuis ce PC. Elle affiche pour l'instant l'état de la liaison et les ports
-du hub.
+que depuis ce PC. Elle affiche l'état de la liaison, les ports du hub et ses mesures
+en direct : batterie, température, rotation, inclinaison et accélération.
+Survoler une courbe donne les valeurs passées.
 
 ### Conduite au clavier
 

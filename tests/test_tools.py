@@ -1,4 +1,4 @@
-from tools import info, motors, ports, steering
+from tools import info, motors, ports, sensors, steering
 
 
 def test_info(hub, run, capsys):
@@ -27,3 +27,12 @@ def test_direction(hub, run):
     assert run(steering.main()) == 0
     assert hub.positions[0x34] == -121
     assert hub.stopped
+
+
+def test_capteurs_ne_commande_rien(hub, run, capsys):
+    hub.sensors[0x38] = (475, -56, 889)
+    assert run(sensors.main()) == 0
+    sortie = capsys.readouterr().out
+    assert "0x37 (250,)" in sortie
+    assert "0x38 (475, -56, 889)" in sortie
+    assert not any(frame[2] == 0x81 for frame in hub.frames)

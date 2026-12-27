@@ -2,7 +2,7 @@ IMAGE := lego-hub
 DBUS := /run/dbus/system_bus_socket
 PYTHON := docker run --rm -it -v $(DBUS):$(DBUS) $(IMAGE) python -m
 
-.PHONY: build test dashboard drive run ports scan motors steering
+.PHONY: build test dashboard drive run ports sensors scan motors steering
 
 build:
 	docker build --target app -t $(IMAGE) .
@@ -26,6 +26,9 @@ run: build
 
 ports: build
 	$(PYTHON) tools.ports
+
+sensors: build
+	$(PYTHON) tools.sensors
 
 scan: build
 	$(PYTHON) tools.scan
