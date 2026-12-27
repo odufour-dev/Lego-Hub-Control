@@ -1,0 +1,149 @@
+"""Hub simulé, calqué sur ce qui a été observé sur le vrai Technic Move."""
+
+import asyncio
+import struct
+
+from lego_hub.connection import LWP3_SERVICE
+
+PROPULSION, STEERING = (0x32, 0x33), 0x34
+PORTS = {0x32: 0x56, 0x33: 0x56, 0x34: 0x57, 0x3C: 0x14, 0x3F: 0x17}
+STEP = 0.02  # secondes entre deux mises à jour des moteurs
+
+
+class FakeHub:
+    """Le hub lui-même : son état survit aux connexions successives."""
+
+    def __init__(self):
+        self.visible = True
+        self.failures = []  # une erreur par connexion à faire échouer
+        self.refusals = []  # une erreur par abonnement à refuser
+        self.stops = (-215, -27)  # butées de la direction, None si absentes
+        self.connections = 0
+        self.connected = False
+        self.positions = {0x32: 0, 0x33: 0, STEERING: -100}
+        self.powers = dict.fromkeys(self.positions, 0)
+        self.goal = None
+        self.told = {}  # dernière position envoyée, par port
+        self.frames = []  # trames reçues
+        self.history = []  # (instant, port, puissance ou ("cible", degrés))
+
+    # --- à la place de BleakScanner et BleakClient
+
+    async def find_device_by_filter(self, match, timeout):
+        class Advertisement:
+            service_uuids = [LWP3_SERVICE]
+
+        assert match(None, Advertisement)
+        if not self.visible:
+            await asyncio.sleep(timeout)
+            return None
+        return self
+
+    def client(self, device, timeout):
+        assert device is self
+        return FakeClient(self)
+
+    # --- vérifications
+
+    def motor_history(self, *ports):
+        return [value for _, port, value in self.history if port in ports]
+
+    @property
+    def stopped(self) -> bool:
+        """Vrai si la dernière commande de chaque moteur utilisé est un arrêt."""
+        last = {port: value for _, port, value in self.history}
+        return all(value == 0 for value in last.values())
+
+
+class FakeClient:
+    def __init__(self, hub: FakeHub):
+        self.hub = hub
+        self.is_connected = False
+        self.watched = set()
+
+    async def connect(self):
+        self.hub.connections += 1
+        if self.hub.failures:
+            raise self.hub.failures.pop(0)
+        self.is_connected = self.hub.connected = True
+
+    async def disconnect(self):
+        if self.is_connected:
+            self.drop()
+
+    def drop(self):
+        """La liaison se coupe : le hub arrête ses moteurs."""
+        self.is_connected = self.hub.connected = False
+        self.hub.powers = dict.fromkeys(self.hub.powers, 0)
+
+    async def start_notify(self, characteristic, callback):
+        if self.hub.refusals:
+            raise self.hub.refusals.pop(0)
+        self.callback = callback
+        self.motion = asyncio.create_task(self._move())
+        for port, device in PORTS.items():
+            self._reply(0x04, port, 1, device, 0, *[0] * 8)
+
+    async def write_gatt_char(self, characteristic, data, response):
+        assert self.is_connected, "écriture sur une liaison fermée"
+        assert data[0] == len(data), "longueur de trame fausse"
+        self.hub.frames.append(bytes(data))
+        kind, port = data[2], data[3]
+        if kind == 0x01:
+            self._reply(0x01, port, 6, *([64] if port == 6 else [0, 0, 2, 0x18]))
+        elif kind == 0x41:
+            self.watched.add(port)
+            self._reply(0x47, *data[3:])
+            # Le vrai hub se tait si la position n'a pas changé depuis son
+            # dernier envoi, même lors d'une session précédente (issue #20).
+            if self.hub.told.get(port) != self.hub.positions[port]:
+                self._send_position(port)
+        elif kind == 0x21 and data[4] == 0:
+            self._send_position(port)
+        elif kind == 0x21:
+            self._reply(0x43, port, 1, 3, 1, 1, 0, 1, 0)
+        elif kind == 0x22:
+            details = {
+                0x00: b"POWER\0",
+                0x03: struct.pack("<ff", -100, 100),
+                0x04: b"PCT\0",
+                0x80: bytes([1, 0, 3, 0]),
+            }
+            self._reply(0x44, port, data[4], data[5], *details[data[5]])
+        elif kind == 0x81 and port in self.hub.positions:
+            self._command(port, data)
+
+    def _command(self, port, data):
+        now = asyncio.get_running_loop().time()
+        if data[5] == 0x51:
+            power = struct.unpack("b", data[7:8])[0]
+            self.hub.powers[port] = power
+            if port == STEERING:
+                self.hub.goal = None
+            self.hub.history.append((now, port, power))
+        elif data[5] == 0x0D:
+            self.hub.goal = struct.unpack("<i", data[6:10])[0]
+            self.hub.history.append((now, port, ("cible", self.hub.goal)))
+
+    def _reply(self, *payload):
+        self.callback(None, bytearray([len(payload) + 2, 0, *payload]))
+
+    def _send_position(self, port):
+        self.hub.told[port] = self.hub.positions[port]
+        self._reply(0x45, port, *struct.pack("<i", self.hub.positions[port]))
+
+    async def _move(self):
+        hub = self.hub
+        while self.is_connected:
+            await asyncio.sleep(STEP)
+            for port, before in list(hub.positions.items()):
+                after = before + hub.powers[port] // 5
+                if port == STEERING:
+                    if hub.goal is not None:
+                        after = before + max(-10, min(10, hub.goal - before))
+                    if hub.stops:
+                        after = max(hub.stops[0], min(hub.stops[1], after))
+                if after != before:
+                    hub.positions[port] = after
+                    if port in self.watched and self.is_connected:
+                        self._send_position(port)

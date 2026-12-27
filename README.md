@@ -44,6 +44,7 @@ PC.
 
 | Commande | Effet | Moteurs |
 |---|---|---|
+| `make test` | tests automatiques, sans hub | non |
 | `make run` | informations du hub et test de sa LED | non |
 | `make ports` | description détaillée des ports | non |
 | `make scan` | liste des appareils Bluetooth visibles | non |
