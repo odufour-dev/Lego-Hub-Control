@@ -26,6 +26,19 @@ DEVICES = {
     0x28: "inclinaison Move Hub",
     0x2E: "grand moteur Technic",
     0x2F: "très grand moteur Technic",
+    # Hub Technic Move : noms déduits de la description de ses ports
+    0x39: "accéléromètre",
+    0x3A: "gyroscope",
+    0x3B: "inclinaison",
+    0x3C: "température",
+    0x56: "moteur",
+    0x57: "moteur",
+    0x58: "6 LED",
+    0x59: "commande groupée PLAYVM",
+    0x5C: "compteurs d'activité",
+    0x5D: "orientation",
+    0x5E: "gestes",
+    0x5F: "gestes génériques",
 }
 
 

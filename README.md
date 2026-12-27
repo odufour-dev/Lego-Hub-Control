@@ -4,7 +4,7 @@ Piloter un hub LEGO Technic Move depuis un PC Linux, en Bluetooth, avec Docker.
 
 Le projet est développé avec le hub du set 42239. Il permet aujourd'hui de lire
 l'état du hub, de décrire ses ports et de conduire le modèle au clavier. Un
-tableau de bord web est prévu (voir les
+tableau de bord web est en construction (voir les
 [milestones](https://github.com/odufour-dev/Lego-Hub-Control/milestones)).
 
 Projet personnel, sans lien avec le groupe LEGO.
@@ -45,6 +45,7 @@ PC.
 | Commande | Effet | Moteurs |
 |---|---|---|
 | `make test` | tests automatiques, sans hub | non |
+| `make dashboard` | tableau de bord web | non |
 | `make run` | informations du hub et test de sa LED | non |
 | `make ports` | description détaillée des ports | non |
 | `make scan` | liste des appareils Bluetooth visibles | non |
@@ -56,6 +57,12 @@ PC.
 > modèle sur un support, roues en l'air. `make drive` commence par calibrer la
 > direction ; le modèle peut être posé au sol une fois l'aide des touches
 > affichée.
+
+### Tableau de bord
+
+`make dashboard`, puis ouvrir <http://localhost:8000>. La page n'est accessible
+que depuis ce PC. Elle affiche pour l'instant l'état de la liaison et les ports
+du hub.
 
 ### Conduite au clavier
 

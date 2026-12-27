@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hub LEGO – tableau de bord</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Hub LEGO</h1>
+    <p id="status" role="status" data-status="offline">Chargement…</p>
+    <button id="toggle" type="button" disabled>Connecter</button>
+  </header>
+  <main>
+    <p id="hint"></p>
+    <section id="ports" hidden>
+      <h2>Ports <span id="count"></span></h2>
+      <table>
+        <thead><tr><th>Port</th><th>Appareil</th><th>Type</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

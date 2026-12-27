@@ -2,7 +2,7 @@ IMAGE := lego-hub
 DBUS := /run/dbus/system_bus_socket
 PYTHON := docker run --rm -it -v $(DBUS):$(DBUS) $(IMAGE) python -m
 
-.PHONY: build test drive run ports scan motors steering
+.PHONY: build test dashboard drive run ports scan motors steering
 
 build:
 	docker build --target app -t $(IMAGE) .
@@ -11,6 +11,10 @@ build:
 test:
 	docker build --target test -t $(IMAGE)-test .
 	docker run --rm $(IMAGE)-test
+
+# Tableau de bord, accessible seulement depuis ce PC
+dashboard: build
+	docker run --rm -it -p 127.0.0.1:8000:8000 -v $(DBUS):$(DBUS) $(IMAGE) python -m dashboard.server
 
 # Application (fait tourner les moteurs)
 drive: build

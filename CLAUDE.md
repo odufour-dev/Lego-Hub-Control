@@ -12,6 +12,7 @@ toutes les sorties du boîtier.
 |---|---|---|
 | `make build` | construit l'image Docker | non |
 | `make test` | tests automatiques, avec un hub simulé | non |
+| `make dashboard` | tableau de bord web, sur `http://localhost:8000` | non |
 | `make run` | infos du hub et test de sa LED | non |
 | `make ports` | décrit les ports (lecture seule) | non |
 | `make scan` | liste les appareils Bluetooth visibles | non |
@@ -34,11 +35,14 @@ utilise le BlueZ de l'hôte par le socket D-Bus.
 
 ## Organisation du code
 
-Trois familles à ne pas mélanger :
+Quatre familles à ne pas mélanger :
 
 - **générique** (`lego_hub/`) : tout ce qui vaut pour n'importe quel montage ;
-  n'importe rien des deux autres. `protocol.py` construit et décode les trames,
+  n'importe rien des autres. `protocol.py` construit et décode les trames,
   `connection.py` gère la liaison Bluetooth ;
+- **tableau de bord** (`dashboard/`) : page web générique, qui ne dépend que de
+  `lego_hub/`. Le serveur refuse les requêtes venues d'un autre site : garder ce
+  contrôle, car la page commandera les moteurs ;
 - **application** (`car/`) : propre au modèle, comme les moteurs couplés et la
   direction. Câblage et sens de marche sont dans `model.py` ;
 - **outils** (`tools/`) : test et debug, à conserver.

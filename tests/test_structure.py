@@ -15,5 +15,6 @@ def imported_packages(folder):
 
 def test_dependances_entre_dossiers():
     assert "bleak" in set(imported_packages("lego_hub"))  # la lecture fonctionne
-    assert not {"car", "tools"} & set(imported_packages("lego_hub"))
+    assert not {"car", "tools", "dashboard"} & set(imported_packages("lego_hub"))
+    assert not {"car", "tools"} & set(imported_packages("dashboard"))
     assert "tools" not in set(imported_packages("car"))
