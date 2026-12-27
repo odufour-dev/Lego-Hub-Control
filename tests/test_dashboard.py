@@ -3,9 +3,10 @@ import asyncio
 import pytest
 from aiohttp import WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer, unused_port
-from fake_hub import PORTS
+from fake_hub import PORTS, PROPULSION, STEERING
 
 from dashboard.server import SESSION, create_app
+from dashboard.session import MAX_POWER, ORDER_LIFETIME
 from lego_hub import connection
 
 
@@ -16,7 +17,7 @@ def browse(hub):
     def play(scenario):
         async def visit():
             port = unused_port()
-            server = TestServer(create_app(port), host="127.0.0.1", port=port)
+            server = TestServer(create_app(port, linked=(PROPULSION,)), host="127.0.0.1", port=port)
             async with TestClient(server) as browser:
                 async with asyncio.timeout(10):
                     await scenario(browser)
@@ -36,7 +37,7 @@ async def wait_for(page, status, ports=0):
 
 def test_sert_la_page(browse):
     async def scenario(browser):
-        for path in ("/", "/static/app.js", "/static/telemetry.js", "/static/style.css"):
+        for path in ("/", "/static/app.js", "/static/telemetry.js", "/static/controls.js", "/static/style.css"):
             assert (await browser.get(path)).status == 200
 
     browse(scenario)
@@ -172,3 +173,149 @@ def test_refuse_les_autres_sites(browse):
         assert browser.app[SESSION].status == "disconnected"
 
     browse(scenario)
+
+
+@pytest.fixture
+def command(hub, browse):
+    """Scénario avec une page déjà connectée au hub."""
+
+    def play(scenario):
+        async def connected(browser):
+            async with browser.ws_connect("/live") as page:
+                await page.send_json({"action": "connect"})
+                await wait_for(page, "connected", len(PORTS))
+                await scenario(page)
+
+        browse(connected)
+
+    return play
+
+
+async def turn(page, port, power, duration=0.0):
+    """Maintient un bouton : l'ordre est renouvelé pendant `duration`."""
+    clock = asyncio.get_running_loop().time
+    end = clock() + duration
+    while True:
+        await page.send_json({"action": "motor", "port": port, "power": power})
+        await asyncio.sleep(0.1)
+        if clock() >= end:
+            return
+
+
+def test_moteur_tourne_tant_que_l_ordre_est_renouvele(hub, command):
+    async def scenario(page):
+        await turn(page, STEERING, -25, duration=2 * ORDER_LIFETIME)
+        assert hub.motor_history(STEERING) == [-25]
+        await turn(page, STEERING, 0)
+        assert hub.motor_history(STEERING) == [-25, 0]
+
+    command(scenario)
+
+
+def test_page_figee_arrete_le_moteur(hub, command):
+    async def scenario(page):
+        await turn(page, STEERING, 25)
+        await asyncio.sleep(ORDER_LIFETIME + 0.1)  # plus aucun ordre
+        assert hub.motor_history(STEERING) == [25, 0]
+
+    command(scenario)
+
+
+def test_page_fermee_arrete_le_moteur(hub, browse):
+    async def scenario(browser):
+        async with browser.ws_connect("/live") as page:
+            await page.send_json({"action": "connect"})
+            await wait_for(page, "connected", len(PORTS))
+            await turn(page, STEERING, 25)
+        await asyncio.sleep(ORDER_LIFETIME + 0.1)
+        assert hub.connected
+        assert hub.motor_history(STEERING) == [25, 0]
+
+    browse(scenario)
+
+
+@pytest.mark.parametrize("port", PROPULSION)
+def test_moteurs_lies_toujours_ensemble(hub, command, port):
+    async def scenario(page):
+        await turn(page, port, 25)
+        await asyncio.sleep(ORDER_LIFETIME + 0.1)
+        first, second = (hub.motor_history(p) for p in PROPULSION)
+        assert first == second == [25, 0]
+
+    command(scenario)
+
+
+def test_deconnexion_arrete_les_moteurs_avant_de_couper(hub, command):
+    async def scenario(page):
+        await turn(page, PROPULSION[0], 25)
+        await page.send_json({"action": "disconnect"})
+        await wait_for(page, "disconnected")
+        assert [hub.motor_history(p) for p in PROPULSION] == [[25, 0], [25, 0]]
+
+    command(scenario)
+
+
+def test_arret_du_serveur_arrete_les_moteurs(hub, command):
+    async def scenario(page):
+        await turn(page, PROPULSION[0], 25)
+        assert not hub.stopped
+
+    command(scenario)
+    assert hub.stopped
+
+
+def test_erreur_de_lecture_arrete_les_moteurs(hub, command, monkeypatch):
+    async def scenario(page):
+        await turn(page, STEERING, 25)
+        write = hub.link.write_gatt_char
+
+        async def broken(characteristic, data, response):
+            if data[2] == 0x21:
+                raise ValueError("lecture ratée")
+            await write(characteristic, data, response)
+
+        monkeypatch.setattr(hub.link, "write_gatt_char", broken)
+        await wait_for(page, "failed")
+        assert hub.motor_history(STEERING) == [25, 0]
+
+    command(scenario)
+
+
+def test_un_ordre_ne_survit_pas_a_la_liaison(hub, command):
+    async def scenario(page):
+        await turn(page, STEERING, 25)
+        hub.link.drop()
+        await wait_for(page, "lost")
+        hub.history.clear()
+        await page.send_json({"action": "connect"})
+        await wait_for(page, "connected", len(PORTS))
+        await asyncio.sleep(0.2)
+        assert hub.history == []
+
+    command(scenario)
+
+
+def test_refuse_les_ordres_invalides(hub, command):
+    async def scenario(page):
+        for port, power in (
+            (STEERING, MAX_POWER + 1), (STEERING, -MAX_POWER - 1), (STEERING, "25"),
+            (STEERING, 2.5), (STEERING, True), (STEERING, None),
+            (0x3F, 25), (0x99, 25), ([], 25), (None, 25),
+        ):  # fmt: skip
+            await page.send_json({"action": "motor", "port": port, "power": power})
+        for color in (-1, 11, "9", True, None, []):
+            await page.send_json({"action": "led", "color": color})
+        await asyncio.sleep(0.2)
+        assert not any(frame[2] == 0x81 for frame in hub.frames)
+
+    command(scenario)
+
+
+def test_couleur_de_la_led(hub, command):
+    async def scenario(page):
+        await page.send_json({"action": "led", "color": 9})
+        while (await page.receive_json())["led"] != {"color": 9}:
+            pass
+        assert bytes.fromhex("0800813f11510009") in hub.frames
+
+    command(scenario)

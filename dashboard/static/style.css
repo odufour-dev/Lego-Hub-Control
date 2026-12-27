@@ -36,8 +36,8 @@ h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
 #status[data-status="searching"] { color: var(--attente); }
 #status:is([data-status="lost"], [data-status="failed"], [data-status="not_found"]) { color: var(--erreur); }
 
+#toggle { margin-left: auto; }
 button {
-  margin-left: auto;
   padding: .5rem 1rem;
   border: 0;
   border-radius: .4rem;
@@ -87,3 +87,21 @@ figcaption { display: flex; justify-content: space-between; }
 .plot line { stroke: var(--trait); vector-effect: non-scaling-stroke; }
 .plot .cursor { stroke: var(--discret); }
 .times { display: flex; justify-content: space-between; }
+
+.power { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 1rem 0; }
+.power input { flex: 0 1 16rem; accent-color: var(--action); }
+#motors { margin: 0; padding: 0; list-style: none; }
+#motors li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .5rem 0; border-top: 1px solid var(--trait); }
+#motors span { flex: 1 1 12rem; }
+#motors output { min-width: 4rem; text-align: right; font-variant-numeric: tabular-nums; }
+#motors button { touch-action: none; user-select: none; -webkit-user-select: none; }
+#motors button.held { background: var(--ok); }
+#led { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#motors-block:not([hidden]) + #led:not(:empty) { padding-top: 1rem; border-top: 1px solid var(--trait); }
+#led span { flex: 1 1 8rem; }
+#led button { width: 2.25rem; height: 2.25rem; padding: 0; border: 1px solid var(--discret); border-radius: 50%; color: var(--discret); }
+#led button[aria-pressed="true"] { outline: 3px solid var(--action); outline-offset: 2px; }
+@media (max-width: 36rem) {
+  #motors span { flex-basis: 100%; }
+  #motors output { margin-right: auto; text-align: left; }
+}

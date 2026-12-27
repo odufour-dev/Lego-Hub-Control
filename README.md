@@ -45,7 +45,7 @@ PC.
 | Commande | Effet | Moteurs |
 |---|---|---|
 | `make test` | tests automatiques, sans hub | non |
-| `make dashboard` | tableau de bord web | non |
+| `make dashboard` | tableau de bord web | **sur ordre** |
 | `make run` | informations du hub et test de sa LED | non |
 | `make ports` | description détaillée des ports | non |
 | `make sensors` | mesures brutes des capteurs | non |
@@ -65,6 +65,10 @@ PC.
 que depuis ce PC. Elle affiche l'état de la liaison, les ports du hub et ses mesures
 en direct : batterie, température, rotation, inclinaison et accélération.
 Survoler une courbe donne les valeurs passées.
+
+Elle commande aussi les moteurs et la LED du hub. Un moteur tourne tant que son
+bouton est maintenu, à 50 % de puissance au plus. Il s'arrête en une demi-seconde
+environ si la page se ferme ou se fige. Garder les roues en l'air pour les essais.
 
 ### Conduite au clavier
 

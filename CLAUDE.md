@@ -12,7 +12,7 @@ toutes les sorties du boîtier.
 |---|---|---|
 | `make build` | construit l'image Docker | non |
 | `make test` | tests automatiques, avec un hub simulé | non |
-| `make dashboard` | tableau de bord web, sur `http://localhost:8000` | non |
+| `make dashboard` | tableau de bord web, sur `http://localhost:8000` | **sur ordre** |
 | `make run` | infos du hub et test de sa LED | non |
 | `make ports` | décrit les ports (lecture seule) | non |
 | `make sensors` | mesures brutes des capteurs (lecture seule) | non |
@@ -43,9 +43,11 @@ Quatre familles à ne pas mélanger :
   `connection.py` gère la liaison Bluetooth ;
 - **tableau de bord** (`dashboard/`) : page web générique, qui ne dépend que de
   `lego_hub/`. Le serveur refuse les requêtes venues d'un autre site : garder ce
-  contrôle, car la page commandera les moteurs ;
+  contrôle, car la page commande les moteurs. Un ordre de moteur expire en 0,5 s
+  s'il n'est pas renouvelé : une page fermée ou figée ne laisse rien tourner ;
 - **application** (`car/`) : propre au modèle, comme les moteurs couplés et la
-  direction. Câblage et sens de marche sont dans `model.py` ;
+  direction. Câblage et sens de marche sont dans `model.py`. `car/dashboard.py`
+  lance le tableau de bord en lui indiquant les moteurs liés ;
 - **outils** (`tools/`) : test et debug, à conserver.
 
 `tests/` contient les tests automatiques, lancés aussi sur chaque PR. Le hub
@@ -104,7 +106,7 @@ utilisé directement avec `bleak`.
 | `0x3a` | inclinaison : toujours à zéro, la calculer avec `tilt()` |
 | `0x3b` | orientation, non étudiée |
 | `0x3c` | tension de la batterie |
-| `0x3f` | LED du hub |
+| `0x3f` | LED du hub : couleurs 0 (éteinte) à 10 |
 
 - Une connexion réussie prend moins de 2 s, mais elle se bloque parfois à la
   découverte des services. Cause inconnue ; `connect()` réessaie.

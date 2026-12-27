@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import Iterable
 from pathlib import Path
 
 from aiohttp import WSCloseCode, WSMsgType, web
@@ -55,13 +56,18 @@ async def live(request: web.Request) -> web.WebSocketResponse:
 
 async def command(session: Session, text: str) -> None:
     try:
-        action = json.loads(text)["action"]
+        order = json.loads(text)
+        action = order["action"]
     except (ValueError, TypeError, KeyError):
         return
     if action == "connect":
         session.start()
     elif action == "disconnect":
         await session.stop()
+    elif action == "motor":
+        session.order_motor(order.get("port"), order.get("power"))
+    elif action == "led":
+        session.order_led(order.get("color"))
 
 
 async def send(page: web.WebSocketResponse, state: dict) -> None:
@@ -93,12 +99,12 @@ async def close_pages(app: web.Application) -> None:
         await page.close(code=WSCloseCode.GOING_AWAY)
 
 
-def create_app(port: int = PORT) -> web.Application:
+def create_app(port: int = PORT, linked: Iterable[tuple[int, ...]] = ()) -> web.Application:
     app = web.Application(middlewares=[local_only])
     app[HOSTS] = frozenset({f"localhost:{port}", f"127.0.0.1:{port}"})
     app[PAGES] = set()
     app[CHANGED] = asyncio.Event()
-    app[SESSION] = Session(app[CHANGED].set)
+    app[SESSION] = Session(app[CHANGED].set, linked)
     app.router.add_get("/", index)
     app.router.add_get("/live", live)
     app.router.add_static("/static", STATIC)
@@ -107,10 +113,11 @@ def create_app(port: int = PORT) -> web.Application:
     return app
 
 
-def main() -> None:
+def main(linked: Iterable[tuple[int, ...]] = ()) -> None:
+    """`linked` : groupes de moteurs liés mécaniquement, commandés ensemble."""
     print(f"Tableau de bord : http://localhost:{PORT} (Ctrl+C pour quitter)")
     # Le conteneur écoute partout, mais Docker ne publie le port que sur le PC
-    web.run_app(create_app(), port=PORT, print=None)
+    web.run_app(create_app(linked=linked), port=PORT, print=None)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,18 @@
         L'inclinaison est déduite de l'accélération : elle est fiable quand le hub
         ne subit pas de secousse.</p>
     </section>
+    <section id="controls" hidden>
+      <h2>Commandes</h2>
+      <div id="motors-block">
+        <p class="note">Roues en l'air pour les essais. Un moteur tourne tant que son bouton est maintenu.</p>
+        <label class="power">Puissance
+          <input id="power" type="range" min="10" max="50" step="5" value="25">
+          <output id="power-value" for="power"></output>
+        </label>
+        <ul id="motors"></ul>
+      </div>
+      <div id="led" role="group" aria-label="Couleur de la LED du hub"></div>
+    </section>
     <section id="ports" hidden>
       <h2>Ports <span id="count"></span></h2>
       <table>
@@ -41,6 +53,7 @@
     </section>
   </main>
   <script src="/static/telemetry.js"></script>
+  <script src="/static/controls.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
