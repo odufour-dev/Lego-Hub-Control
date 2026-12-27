@@ -8,13 +8,10 @@ import sys
 import termios
 import tty
 
-from hub import connect
-from motors import set_power
-from steering import Steering
-
-DRIVE = (0x32, 0x33)  # liés mécaniquement : toujours la même consigne
-# Mettre -1 si le modèle part à l'envers
-FORWARD_SIGN, RIGHT_SIGN = -1, 1
+from car.model import FORWARD_SIGN, PROPULSION, RIGHT_SIGN
+from car.steering import Steering
+from lego_hub.connection import connect
+from lego_hub.protocol import set_power
 
 SPEED, SPEED_MIN, SPEED_MAX, SPEED_STEP = 30, 20, 50, 5  # en %
 STEER_STEPS, STEER_LIMIT = 4, 0.85  # crans par côté, part de la demi-course
@@ -100,7 +97,7 @@ async def drive(client, steering: Steering) -> None:
                 return
             if (wanted := controls.power(now)) != power:
                 power = wanted
-                for port in DRIVE:
+                for port in PROPULSION:
                     await steering.send(set_power(port, power))
             if (wanted_ratio := controls.steer()) != ratio:
                 ratio = wanted_ratio
@@ -143,7 +140,7 @@ async def main() -> int:
                 await drive(client, steering)
             finally:
                 if client.is_connected:
-                    for port in DRIVE:
+                    for port in PROPULSION:
                         await steering.send(set_power(port, 0))
                     await steering.release()
                     await asyncio.sleep(0.3)

@@ -46,6 +46,7 @@ PC.
 |---|---|---|
 | `make run` | informations du hub et test de sa LED | non |
 | `make ports` | description détaillée des ports | non |
+| `make scan` | liste des appareils Bluetooth visibles | non |
 | `make motors` | essai des moteurs un par un | **oui** |
 | `make steering` | calibration de la direction | **oui** |
 | `make drive` | conduite au clavier | **oui** |
@@ -78,12 +79,8 @@ sortie de portée Bluetooth n'est pas encore testé : garder le modèle à proxi
 - **Tous les essais échouent** : supprimer l'appairage, il sera recréé à la
   connexion suivante. `bluetoothctl devices` donne l'adresse du hub, puis
   `bluetoothctl remove <adresse>`.
-- **Le hub reste introuvable** : ce diagnostic liste tous les appareils
-  Bluetooth visibles pendant 45 s.
-
-  ```bash
-  docker run --rm -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket lego-hub python scan.py
-  ```
+- **Le hub reste introuvable** : `make scan` liste tous les appareils Bluetooth
+  visibles pendant 45 s.
 
 ## Contribuer
 
