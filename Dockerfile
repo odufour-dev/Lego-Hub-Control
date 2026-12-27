@@ -5,6 +5,8 @@ RUN pip install --no-cache-dir --root-user-action=ignore bleak==3.1.0
 
 ENV PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY *.py ./
+COPY lego_hub/ lego_hub/
+COPY car/ car/
+COPY tools/ tools/
 
-CMD ["python", "hub.py"]
+CMD ["python", "-m", "tools.info"]

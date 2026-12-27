@@ -4,10 +4,19 @@ import asyncio
 import struct
 import sys
 
-from hub import DEVICES, HUB_ATTACHED_IO, LWP3_CHAR, connect, message
+from lego_hub.connection import connect, send
+from lego_hub.protocol import (
+    DEVICES,
+    ERROR,
+    MODE_INFO,
+    MODE_INFO_REPLY,
+    PORT_INFO,
+    PORT_INFO_REPLY,
+    attached_device,
+    message,
+)
 
-PORT_INFO, MODE_INFO, ERROR = 0x21, 0x22, 0x05
-PORT_INFO_REPLY, MODE_INFO_REPLY = 0x43, 0x44
+# Informations demandées sur chaque mode
 NAME, RAW, PCT, SI, SYMBOL, FORMAT = 0x00, 0x01, 0x02, 0x03, 0x04, 0x80
 TYPES = ["int8", "int16", "int32", "float"]
 
@@ -21,8 +30,9 @@ async def main() -> int:
     replies: asyncio.Queue[bytes] = asyncio.Queue()
 
     def on_notify(_, data: bytearray) -> None:
-        if data[2] == HUB_ATTACHED_IO and data[4] != 0:
-            ports[data[3]] = int.from_bytes(data[5:7], "little")
+        if attached := attached_device(data):
+            port, device = attached
+            ports[port] = device
         elif data[2] in (PORT_INFO_REPLY, MODE_INFO_REPLY, ERROR):
             replies.put_nowait(bytes(data))
 
@@ -34,9 +44,7 @@ async def main() -> int:
             """Contenu de la réponse, ou None si le hub refuse ou se tait."""
             while not replies.empty():
                 replies.get_nowait()
-            await client.write_gatt_char(
-                LWP3_CHAR, message(kind, *args), response=False
-            )
+            await send(client, message(kind, *args))
             try:
                 async with asyncio.timeout(1):
                     while True:

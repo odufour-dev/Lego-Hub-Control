@@ -1,0 +1,92 @@
+"""Protocole LWP3 : construit et décode les trames, sans rien envoyer."""
+
+# Types de messages
+HUB_PROPERTY, HUB_ATTACHED_IO, ERROR = 0x01, 0x04, 0x05
+PORT_INFO, MODE_INFO, INPUT_FORMAT = 0x21, 0x22, 0x41
+PORT_INFO_REPLY, MODE_INFO_REPLY, PORT_VALUE = 0x43, 0x44, 0x45
+PORT_OUTPUT = 0x81
+# Propriétés du hub
+PROP_FIRMWARE, PROP_BATTERY = 0x03, 0x06
+# Modes des moteurs
+MODE_POWER, MODE_POS = 0, 2
+
+LED_DEVICE = 0x17
+COLORS = {"rouge": 9, "vert": 6, "bleu": 3}
+
+DEVICES = {
+    0x01: "moteur moyen",
+    0x02: "moteur de train",
+    0x08: "lumières",
+    0x14: "tension",
+    0x15: "courant",
+    0x17: "LED du hub",
+    0x25: "capteur couleur/distance",
+    0x26: "moteur Boost (encodeur)",
+    0x27: "moteur interne Move Hub",
+    0x28: "inclinaison Move Hub",
+    0x2E: "grand moteur Technic",
+    0x2F: "très grand moteur Technic",
+}
+
+
+def message(kind: int, *payload: int) -> bytes:
+    """Trame LWP3 : longueur totale, id du hub (0), type, contenu."""
+    return bytes([len(payload) + 3, 0x00, kind, *payload])
+
+
+def request_property(prop: int) -> bytes:
+    return message(HUB_PROPERTY, prop, 0x05)
+
+
+def set_led(port: int, color: int) -> bytes:
+    # 0x11 : exécution immédiate avec retour ; 0x51 : écriture directe, mode 0
+    return message(PORT_OUTPUT, port, 0x11, 0x51, 0x00, color)
+
+
+def describe(data: bytes) -> str | None:
+    """Traduit une notification du hub en texte, ou None si sans intérêt ici."""
+    kind = data[2]
+    if kind == HUB_PROPERTY and data[4] == 0x06:
+        if data[3] == PROP_BATTERY:
+            return f"Batterie : {data[5]} %"
+        if data[3] == PROP_FIRMWARE:
+            build = data[5:9][::-1].hex()  # version codée en BCD
+            return f"Firmware : {build[0]}.{build[1]}.{build[2:4]}.{build[4:]}"
+    if kind == HUB_ATTACHED_IO:
+        port = f"Port 0x{data[3]:02x}"
+        if data[4] == 0:
+            return f"{port} : débranché"
+        device = int.from_bytes(data[5:7], "little")
+        return f"{port} : {DEVICES.get(device, f'type inconnu 0x{device:02x}')}"
+    if kind == ERROR:
+        return f"Erreur du hub : {data.hex(' ')}"
+    return None
+
+
+def set_power(port: int, power: int) -> bytes:
+    return message(PORT_OUTPUT, port, 0x11, 0x51, MODE_POWER, power & 0xFF)
+
+
+def go_to(port: int, angle: int, speed: int = 30, max_power: int = 40) -> bytes:
+    # 0x0D : aller à une position absolue ; 127 : freiner à l'arrivée
+    target = angle.to_bytes(4, "little", signed=True)
+    return message(PORT_OUTPUT, port, 0x11, 0x0D, *target, speed, max_power, 127, 0)
+
+
+def watch_position(port: int) -> bytes:
+    """Demande au hub de notifier la position d'un moteur à chaque degré."""
+    return message(INPUT_FORMAT, port, MODE_POS, 1, 0, 0, 0, 1)
+
+
+def attached_device(data: bytes) -> tuple[int, int] | None:
+    """(port, type d'appareil) si la trame annonce un appareil branché."""
+    if data[2] == HUB_ATTACHED_IO and data[4] != 0:
+        return data[3], int.from_bytes(data[5:7], "little")
+    return None
+
+
+def position(data: bytes) -> tuple[int, int] | None:
+    """(port, degrés) si la trame donne la position suivie d'un moteur."""
+    if data[2] == PORT_VALUE:
+        return data[3], int.from_bytes(data[4:8], "little", signed=True)
+    return None
