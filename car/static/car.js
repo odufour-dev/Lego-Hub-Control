@@ -6,6 +6,8 @@ const KEYS = {
   ArrowUp: "forward", KeyW: "forward", ArrowDown: "backward", KeyS: "backward",
   ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
 };
+// Autour du Z en AZERTY : A ralentit, E accélère (Q et E en QWERTY)
+const SPEED_KEYS = { KeyQ: -1, NumpadSubtract: -1, KeyE: 1, NumpadAdd: 1 };
 const STEERING = {
   absent: "Ce hub n'a pas les moteurs attendus : vérifie les réglages de la voiture.",
   needed: "À calibrer à chaque connexion : les roues avant vont tourner d'une butée à l'autre.",
@@ -72,17 +74,21 @@ function stop() {
   update();
 }
 
-function changeSpeed(sign) {
-  speed.value = Math.min(speed.max, Math.max(speed.min, speed.value + sign * speed.step));
+function setSpeed(value) {
+  speed.value = Math.min(speed.max, Math.max(speed.min, value));
+  byId("speed-slider").value = speed.value;
   byId("speed-value").textContent = `${speed.value} %`;
   if (held.size) send();
 }
+
+const changeSpeed = (sign) => setSpeed(speed.value + sign * speed.step);
 
 function showSpeed({ active, profiles, speed_step }) {
   const { name, speed_min: min, speed_max: max, speed_start: start } = profiles.find((profile) => profile.name === active);
   if (speed?.name === name && speed.min === min && speed.max === max && speed.start === start) return;
   speed = { name, min, max, start, step: speed_step, value: start };
-  changeSpeed(0);
+  Object.assign(byId("speed-slider"), { min, max });
+  setSpeed(start);
 }
 
 function show({ status, telemetry, motors = [], car }) {
@@ -114,13 +120,16 @@ function show({ status, telemetry, motors = [], car }) {
 addEventListener("keydown", (event) => {
   if (event.target.closest?.("#settings")) return; // saisie dans les réglages
   if (!ready || event.ctrlKey || event.altKey || event.metaKey) return;
+  // curseur atteint avec Tab : lui laisser les flèches
+  if (event.target.type === "range" && event.code.startsWith("Arrow")) return;
   const move = KEYS[event.code];
+  const faster = SPEED_KEYS[event.code] ?? { "+": 1, "-": -1 }[event.key];
   if (move) {
     if (!event.repeat) hold(event.code, move);
   } else if (event.code === "Space") {
     stop();
-  } else if (event.key === "+" || event.key === "-") {
-    changeSpeed(event.key === "+" ? 1 : -1);
+  } else if (faster) {
+    changeSpeed(faster);
   } else {
     return;
   }
@@ -163,4 +172,7 @@ byId("center").addEventListener("click", () => order({ action: "center" }));
 byId("calibrate").addEventListener("click", () => order({ action: "calibrate" }));
 byId("slower").addEventListener("click", () => changeSpeed(-1));
 byId("faster").addEventListener("click", () => changeSpeed(1));
+byId("speed-slider").addEventListener("input", (event) => setSpeed(Number(event.target.value)));
+// réglé à la souris : rendre aussitôt les flèches à la conduite
+addEventListener("pointerup", (event) => event.target.type === "range" && event.target.blur());
 openLink();

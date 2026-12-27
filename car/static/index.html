@@ -39,15 +39,16 @@
       <div id="speed">
         <span>Vitesse</span>
         <button id="slower" type="button" aria-label="Moins vite">−</button>
-        <output id="speed-value"></output>
+        <input id="speed-slider" type="range" aria-label="Vitesse">
         <button id="faster" type="button" aria-label="Plus vite">+</button>
+        <output id="speed-value"></output>
       </div>
       <dl class="tiles">
         <div><dt>Envoyé aux moteurs</dt><dd id="power"></dd></div>
         <div><dt>Batterie</dt><dd id="battery"></dd></div>
       </dl>
-      <p class="note">Au clavier : flèches ou ZQSD pour conduire, <kbd>+</kbd> et <kbd>−</kbd> pour la
-        vitesse, espace pour s'arrêter. Relâcher arrête la voiture et redresse les roues.</p>
+      <p class="note">Au clavier : flèches ou ZQSD pour conduire, <kbd>E</kbd> ou <kbd>+</kbd> pour
+        accélérer, <kbd>A</kbd> ou <kbd>−</kbd> pour ralentir, espace pour s'arrêter. Relâcher arrête la voiture et redresse les roues.</p>
     </section>
     <section>
       <details id="settings">

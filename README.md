@@ -101,10 +101,11 @@ boutons, ou avec les doigts, puis valider.
 | Touche | Action |
 |---|---|
 | flèches ou ZQSD (maintenir) | avancer, reculer, braquer |
-| `+` / `-` | vitesse, de 20 à 50 % |
+| `E` ou `+` / `A` ou `-` | accélérer / ralentir |
 | espace | stop |
 
-Des boutons à l'écran font la même chose. Relâcher arrête la voiture et redresse
+La vitesse se règle aussi avec un curseur, entre les limites du profil (20 et 50 %
+pour « Batmobile »). Des boutons à l'écran font la même chose. Relâcher arrête la voiture et redresse
 les roues. La voiture s'arrête aussi en une demi-seconde environ si la page se
 ferme ou se fige.
 
