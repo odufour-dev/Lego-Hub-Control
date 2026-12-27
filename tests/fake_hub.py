@@ -6,6 +6,7 @@ import struct
 from lego_hub.connection import LWP3_SERVICE
 
 PROPULSION, STEERING = (0x32, 0x33), 0x34
+LIGHTS = 0x35
 PORTS = {  # port -> type, comme annoncés par le vrai hub
     0x32: 0x56, 0x33: 0x56, 0x34: 0x57, 0x35: 0x58, 0x36: 0x59,
     0x37: 0x3C, 0x38: 0x39, 0x39: 0x3A, 0x3A: 0x3B, 0x3B: 0x5D,
@@ -27,6 +28,7 @@ class FakeHub:
         self.positions = {0x32: 0, 0x33: 0, STEERING: -100}
         # Observé : l'inclinaison (0x3a) reste à zéro dans toutes les positions
         self.sensors = {0x37: (250,), 0x38: (0, 0, 1000), 0x39: (0, 0, 0), 0x3A: (0, 0, 0)}
+        self.lights = [0] * 6  # intensité de chaque LED
         self.powers = dict.fromkeys(self.positions, 0)
         self.goal = None
         self.told = {}  # dernière position envoyée, par port
@@ -123,6 +125,13 @@ class FakeClient:
                 0x80: bytes([1, 0, 3, 0]),
             }
             self._reply(0x44, port, data[4], data[5], *details[data[5]])
+        elif kind == 0x81 and port == LIGHTS:
+            # Observé : seules les LED du masque changent, et le hub répond deux fois
+            for led in range(6):
+                if data[7] >> led & 1:
+                    self.hub.lights[led] = data[8]
+            self._reply(0x82, port, 0x01)
+            self._reply(0x82, port, 0x0A)
         elif kind == 0x81 and port in self.hub.positions:
             self._command(port, data)
 

@@ -14,6 +14,8 @@ from lego_hub.protocol import (
     HUB_ATTACHED_IO,
     LED_COLORS,
     LED_DEVICE,
+    LIGHTS_DEVICE,
+    LIGHTS_MAP,
     MOTORS,
     PORT_VALUE,
     PROP_BATTERY,
@@ -25,6 +27,7 @@ from lego_hub.protocol import (
     select_mode,
     sensor_values,
     set_led,
+    set_lights,
     set_power,
     tilt,
 )
@@ -39,6 +42,7 @@ MEASURED = {ACCELEROMETER, GYROSCOPE, TEMPERATURE}
 PERIOD = 0.1  # secondes entre deux lectures
 BATTERY_PERIOD = 30  # secondes entre deux lectures de la batterie
 
+LIGHTS = {led for row in LIGHTS_MAP.values() for led in row}
 MAX_POWER = 100  # %
 # Un moteur s'arrête si la page ne renouvelle pas son ordre dans ce délai : elle
 # peut se fermer ou se figer pendant qu'il tourne.
@@ -62,6 +66,8 @@ class Session:
         self._inverted: set[int] = set()  # premier port des groupes inversés
         self._orders: dict[int, tuple[int, float]] = {}  # port -> puissance, échéance
         self._led_order: int | None = None
+        self.lights: dict[int, int] = {}  # LED -> dernière intensité envoyée
+        self._lights_order: dict[int, int] = {}  # LED -> intensité à envoyer
         self._ordered = asyncio.Event()
         self._on_change = on_change
         self._task: asyncio.Task | None = None
@@ -84,8 +90,19 @@ class Session:
                 }
                 for group in self._groups()
             ],
-            "led": {"color": self.led} if self._led_port() is not None else None,
+            "led": {"color": self.led} if self._port_of(LED_DEVICE) is not None else None,
+            "lights": self._lights_rows() if self._port_of(LIGHTS_DEVICE) is not None else None,
         }
+
+    def _lights_rows(self) -> list[dict]:
+        """Les 6 LED, dans la disposition de LIGHTS_MAP."""
+        return [
+            {
+                "name": name,
+                "leds": [{"led": led, "intensity": self.lights.get(led, 0)} for led in row],
+            }
+            for name, row in LIGHTS_MAP.items()
+        ]
 
     def _is_motor(self, port: int) -> bool:
         return self.ports.get(port) in MOTORS
@@ -142,8 +159,8 @@ class Session:
         self._ordered.set()
         self._on_change()
 
-    def _led_port(self) -> int | None:
-        return next((p for p, device in self.ports.items() if device == LED_DEVICE), None)
+    def _port_of(self, wanted: int) -> int | None:
+        return next((p for p, device in self.ports.items() if device == wanted), None)
 
     def order_motor(self, ports: object, power: object, inverted: object) -> None:
         """Fait tourner un moteur, et celui qui lui est couplé, pour un court délai.
@@ -169,6 +186,16 @@ class Session:
     def order_led(self, color: object) -> None:
         if self.status == CONNECTED and type(color) is int and color in LED_COLORS:
             self._led_order = color
+            self._ordered.set()
+
+    def order_lights(self, leds: object, intensity: object) -> None:
+        """Règle ensemble certaines des 6 LED ; 0 les éteint."""
+        if type(leds) is not list or any(type(led) is not int for led in leds):
+            return
+        if type(intensity) is not int or not 0 <= intensity <= 100:
+            return
+        if self.status == CONNECTED and LIGHTS.issuperset(leds):
+            self._lights_order.update(dict.fromkeys(leds, intensity))
             self._ordered.set()
 
     def _telemetry(self) -> dict:
@@ -201,6 +228,8 @@ class Session:
             self.values.clear()
             self.battery = self.led = self._led_order = None
             self.powers.clear()
+            self.lights.clear()
+            self._lights_order.clear()
             self._orders.clear()
         self._on_change()
 
@@ -249,10 +278,18 @@ class Session:
                         self.powers[port] = wanted  # avant l'envoi : voir finally
                         await send(client, set_power(port, wanted))
                         self._on_change()
-                port, color = self._led_port(), self._led_order
+                port, color = self._port_of(LED_DEVICE), self._led_order
                 if port is not None and color is not None:
                     self.led, self._led_order = color, None
                     await send(client, set_led(port, color))
+                    self._on_change()
+                port, lights = self._port_of(LIGHTS_DEVICE), self._lights_order
+                if port is not None and lights:
+                    self._lights_order = {}
+                    self.lights.update(lights)
+                    for intensity in set(lights.values()):  # une trame par intensité
+                        leds = [led for led, value in lights.items() if value == intensity]
+                        await send(client, set_lights(port, leds, intensity))
                     self._on_change()
                 with suppress(TimeoutError):
                     async with asyncio.timeout(ORDER_CHECK):

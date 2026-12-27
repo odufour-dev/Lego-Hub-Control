@@ -1,5 +1,6 @@
 """Protocole LWP3 : construit et décode les trames, sans rien envoyer."""
 
+from collections.abc import Iterable
 from math import atan2, degrees, hypot
 
 # Types de messages
@@ -44,6 +45,15 @@ DEVICES = {
     0x5F: "gestes génériques",
 }
 
+# Les 6 LED blanches du Technic Move, vues de dessus, l'avant en haut. Chaque
+# rangée donne les numéros des LED de gauche à droite : si une LED n'est pas à sa
+# place dans le tableau de bord, échanger ici les numéros.
+LIGHTS_DEVICE = 0x58
+LIGHTS_MAP = {
+    "Avant": (3, 2, 1, 0),
+    "Arrière": (5, 4),
+}
+
 MOTORS = {0x01, 0x02, 0x26, 0x27, 0x2E, 0x2F, 0x56, 0x57}
 
 # Capteurs du hub, qui envoient tous des entiers sur 16 bits.
@@ -67,6 +77,12 @@ def request_property(prop: int) -> bytes:
 def set_led(port: int, color: int) -> bytes:
     # 0x11 : exécution immédiate avec retour ; 0x51 : écriture directe, mode 0
     return message(PORT_OUTPUT, port, 0x11, 0x51, 0x00, color)
+
+
+def set_lights(port: int, leds: Iterable[int], intensity: int) -> bytes:
+    """Règle l'intensité (0 à 100 %) de certaines des 6 LED, sans toucher aux autres."""
+    mask = sum(1 << led for led in set(leds))
+    return message(PORT_OUTPUT, port, 0x11, 0x51, 0x00, mask, intensity)
 
 
 def describe(data: bytes) -> str | None:

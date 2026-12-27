@@ -73,6 +73,8 @@ async def command(session: Session, text: str) -> None:
         session.invert(order.get("ports"), order.get("inverted"))
     elif action == "led":
         session.order_led(order.get("color"))
+    elif action == "lights":
+        session.order_lights(order.get("leds"), order.get("intensity"))
 
 
 async def send(page: web.WebSocketResponse, state: dict) -> None:

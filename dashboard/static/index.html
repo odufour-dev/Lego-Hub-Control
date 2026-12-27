@@ -51,6 +51,17 @@
       <h2>LED du hub</h2>
       <div id="colors"></div>
     </section>
+    <section id="lights" hidden>
+      <h2>Les 6 LED</h2>
+      <p class="note">Vues de dessus, l'avant en haut. Cliquer sur une LED l'allume ou l'éteint.</p>
+      <div id="lights-map"></div>
+      <label class="intensity">Intensité
+        <input id="intensity" type="range" min="5" max="100" step="5" value="100">
+        <output id="intensity-value" for="intensity">100 %</output>
+      </label>
+      <button id="lights-on" type="button">Tout allumer</button>
+      <button id="lights-off" type="button" class="outline">Tout éteindre</button>
+    </section>
     <section id="ports" hidden>
       <h2>Ports <span id="count"></span></h2>
       <table>
@@ -61,6 +72,7 @@
   </main>
   <script src="/static/telemetry.js"></script>
   <script src="/static/controls.js"></script>
+  <script src="/static/lights.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
