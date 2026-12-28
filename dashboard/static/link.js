@@ -2,6 +2,7 @@
 
 const STATES = {
   offline: ["Serveur injoignable", "Relance-le dans le terminal : la page se reconnectera toute seule."],
+  denied: ["Accès refusé", "Le code a changé : scanne le nouveau QR code affiché dans le terminal."],
   disconnected: ["Déconnecté", "Clique sur « Connecter », puis appuie sur le bouton vert du hub."],
   searching: ["Recherche du hub…", "Appuie sur le bouton vert du hub."],
   connected: ["Connecté", ""],
@@ -38,7 +39,7 @@ function showLink(status) {
   byId("toggle").textContent =
     status === "connected" ? "Déconnecter" : status === "searching" ? "Annuler" : "Connecter";
   byId("toggle").dataset.action = active ? "disconnect" : "connect";
-  byId("toggle").disabled = status === "offline";
+  byId("toggle").disabled = status === "offline" || status === "denied";
 }
 
 /** Demande la main sur les moteurs : une seule page à la fois les commande. */
@@ -79,8 +80,10 @@ function openLink() {
  */
 async function reopen() {
   try {
-    await fetch("/", { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(2000) });
-    openLink();
+    const answer = await fetch("/", { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(2000) });
+    if (answer.ok) return openLink();
+    receive({ status: "denied" }); // serveur relancé avec un autre code
+    setTimeout(reopen, RETRY);
   } catch {
     setTimeout(reopen, RETRY);
   }

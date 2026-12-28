@@ -13,6 +13,6 @@ OPTIONS = {
 
 if __name__ == "__main__":
     try:
-        server.main(**OPTIONS)
+        server.main(phone_page=PAGE, **OPTIONS)
     except ValueError as error:  # fichier de profils abîmé
         sys.exit(str(error))

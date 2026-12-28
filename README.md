@@ -46,6 +46,7 @@ PC.
 |---|---|---|
 | `make test` | tests automatiques, sans hub | non |
 | `make dashboard` | tableau de bord web et page voiture | **sur ordre** |
+| `make phone` | les mêmes pages, ouvertes aussi à un téléphone | **sur ordre** |
 | `make run` | informations du hub et test de sa LED | non |
 | `make ports` | description détaillée des ports | non |
 | `make sensors` | mesures brutes des capteurs | non |
@@ -136,6 +137,18 @@ calibration.
 Les profils sont enregistrés dans `profils/voitures.json`, à commiter pour les
 retrouver sur un autre PC. `make drive` et `make steering` utilisent le profil
 actif. Les engins à chenilles ne sont pas pris en charge.
+
+### Depuis un téléphone
+
+`make phone`, puis scanner le QR code affiché dans le terminal avec un téléphone
+connecté au même Wi-Fi. Le PC reste allumé et à portée du hub, car c'est lui qui lui
+parle. Le lien contient un code, renouvelé à chaque lancement : quiconque l'a peut
+commander les moteurs. Sur ce PC, ouvrir le lien `localhost` affiché en dessous.
+
+N'utiliser cette commande que sur un réseau de confiance : la liaison n'est pas
+chiffrée. Si l'adresse trouvée n'est pas la bonne, à cause d'un VPN par exemple :
+`make phone LAN_IP=<adresse du PC>`. Un réseau « invité » empêche souvent les
+appareils de se joindre.
 
 ### Conduite au clavier, dans le terminal
 
