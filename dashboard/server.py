@@ -36,6 +36,11 @@ async def local_only(request: web.Request, handler):
     return await handler(request)
 
 
+async def always_check(_: web.Request, answer: web.StreamResponse) -> None:
+    """Fait revérifier chaque fichier : sans cela, un navigateur garde l'ancien code."""
+    answer.headers["Cache-Control"] = "no-cache"
+
+
 async def live(request: web.Request) -> web.WebSocketResponse:
     """Envoie l'état du hub à la page et reçoit ses commandes."""
     page = web.WebSocketResponse(heartbeat=5)
@@ -135,6 +140,7 @@ def create_app(
     for path, (_, folder) in pages.items():
         app.router.add_get(path, page(folder))
         app.router.add_static(f"{path.rstrip('/')}/static", folder)
+    app.on_response_prepare.append(always_check)
     app.cleanup_ctx.append(lifetime)
     app.on_shutdown.append(close_pages)
     return app

@@ -46,6 +46,17 @@ def test_sert_la_page(browse):
     browse(scenario)
 
 
+def test_le_navigateur_reverifie_chaque_fichier(browse):
+    """Sinon un téléphone garde l'ancien code de la page après une mise à jour."""
+
+    async def scenario(browser):
+        for path in ("/", "/pages", "/static/link.js"):
+            answer = await browser.get(path)
+            assert answer.headers["Cache-Control"] == "no-cache", path
+
+    browse(scenario)
+
+
 def test_connexion_liste_des_ports_puis_deconnexion(hub, browse):
     async def scenario(browser):
         async with browser.ws_connect("/live") as page:
