@@ -109,6 +109,10 @@ pour « Batmobile »). Des boutons à l'écran font la même chose. Relâcher ar
 les roues. La voiture s'arrête aussi en une demi-seconde environ si la page se
 ferme ou se fige.
 
+Les phares et les feux arrière s'allument sur la même page. Avec les feux
+automatiques, les feux arrière passent à 100 % pendant une seconde à l'arrêt, et
+pendant toute la marche arrière.
+
 #### Adapter la page à une autre voiture
 
 « Réglages de la voiture », en bas de la page, contient les profils : moteurs de
