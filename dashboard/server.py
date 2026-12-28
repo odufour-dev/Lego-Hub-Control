@@ -2,11 +2,13 @@
 
 import asyncio
 import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
+from dashboard.access import CODE, code_required, new_code, qr_code
 from dashboard.session import Session
 
 PORT = 8000
@@ -97,8 +99,12 @@ def create_app(
     port: int = PORT,
     session: Callable[[Callable[[], None]], Session] = Session,
     extra_pages: dict[str, tuple[str, Path]] | None = None,
+    lan_ip: str | None = None,
+    code: str | None = None,
 ) -> web.Application:
-    """`extra_pages` : pages d'une application, par adresse, avec leur titre et leur dossier.
+    """`lan_ip` : adresse de ce PC sur le Wi-Fi, pour l'ouvrir aux autres appareils avec `code`.
+
+    `extra_pages` : pages d'une application, par adresse, avec leur titre et leur dossier.
 
     Le dossier d'une page est servi sous `<adresse>/static`.
     """
@@ -114,8 +120,13 @@ def create_app(
         """Pour les liens d'une page à l'autre."""
         return web.json_response([{"path": path, "title": pages[path][0]} for path in pages])
 
-    app = web.Application(middlewares=[local_only])
-    app[HOSTS] = frozenset({f"localhost:{port}", f"127.0.0.1:{port}"})
+    if lan_ip and not code:
+        raise ValueError("Un accès par le Wi-Fi exige un code.")
+    app = web.Application(middlewares=[local_only, code_required] if code else [local_only])
+    if code:
+        app[CODE] = code
+    names = {"localhost", "127.0.0.1"} | ({lan_ip} if lan_ip else set())
+    app[HOSTS] = frozenset(f"{name}:{port}" for name in names)
     app[PAGES] = set()
     app[CHANGED] = asyncio.Event()
     app[SESSION] = session(app[CHANGED].set)
@@ -129,9 +140,20 @@ def create_app(
     return app
 
 
-def main(**options) -> None:
-    print(f"Tableau de bord : http://localhost:{PORT} (Ctrl+C pour quitter)")
-    # Le conteneur écoute partout, mais Docker ne publie le port que sur le PC
+def main(phone_page: str = "/", **options) -> None:
+    """`phone_page` : page ouverte par le QR code."""
+    if lan_ip := os.environ.get("LAN_IP"):  # make phone
+        code = new_code()
+        options |= {"lan_ip": lan_ip, "code": code}
+        link = f"http://{lan_ip}:{PORT}{phone_page}?code={code}"
+        print(qr_code(link))
+        print(f"Téléphone, sur le même Wi-Fi : scanne ce QR code, ou ouvre {link}")
+        print(f"Ce PC : http://localhost:{PORT}/?code={code}")
+        print("Ce code permet de commander les moteurs : ne le partage pas. Ctrl+C pour quitter.")
+    else:
+        print(f"Tableau de bord : http://localhost:{PORT} (Ctrl+C pour quitter)")
+    # Le conteneur écoute partout, mais Docker ne publie le port que sur le PC, et
+    # avec `make phone` sur son adresse Wi-Fi
     web.run_app(create_app(**options), port=PORT, print=None)
 
 
