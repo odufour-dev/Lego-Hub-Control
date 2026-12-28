@@ -52,6 +52,7 @@ PC.
 | `make scan` | liste des appareils Bluetooth visibles | non |
 | `make motors` | essai des moteurs un par un | **oui** |
 | `make steering` | calibration de la direction | **oui** |
+| `make range` | roues qui tournent jusqu'à la perte de la liaison : les garder en l'air | **oui** |
 | `make drive` | conduite au clavier | **oui** |
 
 > **Attention :** avant une commande qui fait tourner les moteurs, poser le
@@ -147,8 +148,21 @@ actif. Les engins à chenilles ne sont pas pris en charge.
 | espace | stop |
 | `q` | quitter |
 
-Les moteurs s'arrêtent peu après le relâchement de la touche. L'arrêt en cas de
-sortie de portée Bluetooth n'est pas encore testé : garder le modèle à proximité.
+Les moteurs s'arrêtent peu après le relâchement de la touche. Ils se sont
+aussi arrêtés presque aussitôt en coupant la radio du PC. Une vraie sortie de
+portée n'a pas été essayée, et le hub pourrait alors mettre jusqu'à 6 s à réagir :
+garder le modèle à proximité.
+
+### Observer l'arrêt sans liaison
+
+`make range` fait tourner les roues jusqu'à la perte de la liaison, 3 minutes au
+plus : les garder en l'air. La portée dépassant souvent un logement, on peut
+couper la radio du PC depuis un second terminal :
+`/usr/sbin/rfkill list` donne le numéro de `hci0`, puis `rfkill block <numéro>`
+la coupe et `rfkill unblock <numéro>` la rétablit. Tout le Bluetooth du PC est
+coupé entre-temps. Vérifier la coupure avec `bluetoothctl show`, qui doit
+indiquer `Powered: no` : sur un IdeaPad, l'interrupteur `ideapad_bluetooth` se
+dit bloqué sans rien couper.
 
 ## En cas de problème
 
