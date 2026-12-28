@@ -142,7 +142,7 @@ addEventListener("keydown", (event) => {
 addEventListener("keyup", (event) => {
   if (ready && event.code === "Space" && !event.target.closest?.("#settings")) event.preventDefault();
   release(event.code);
-  if (STICK_KEYS.includes(event.code) && dropStick()) update();
+  if (STICK_KEYS.includes(event.code) && !stick?.finger && dropStick()) update();
 });
 for (const button of byId("pad").children) {
   button.addEventListener("pointerdown", (event) => {

@@ -116,8 +116,11 @@ La voiture se conduit aussi à la souris ou au touchpad : maintenir `Maj` et
 déplacer le pointeur, sans cliquer. À la verticale, la puissance va de la limite
 basse du profil à la vitesse réglée. À l'horizontale, les roues braquent
 progressivement. Relâcher `Maj` arrête la voiture ; lever le doigt du touchpad ne
-suffit pas, car le navigateur ne le voit pas. Sur un écran tactile, maintenir
-`Maj` et glisser dans le pavé.
+suffit pas, car le navigateur ne le voit pas.
+
+Sur un écran tactile, appuyer dans le pavé puis glisser, sans `Maj` : lever le
+doigt arrête la voiture. Sur un téléphone tenu à la verticale, le pavé remplace
+les boutons.
 
 La touche est `Maj` et non espace, car beaucoup de PC coupent le touchpad tant
 qu'une touche de frappe est enfoncée.

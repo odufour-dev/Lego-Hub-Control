@@ -1,13 +1,16 @@
 "use strict";
 
-// Maj active le pavé : beaucoup de PC coupent le touchpad tant qu'une touche de
+// À la souris ou au touchpad, Maj active le pavé ; au doigt, il suffit de le toucher.
+// Maj et non Espace : beaucoup de PC coupent le touchpad tant qu'une touche de
 // frappe, comme Espace, est enfoncée, mais pas pour Maj, Ctrl ou Alt.
 const STICK_KEYS = ["ShiftLeft", "ShiftRight"];
 const REACH = 90; // pixels à parcourir pour aller à fond
 const DEAD = 0.12; // part de cette course sans effet, pour ne pas partir au moindre tremblement
 const zone = byId("stick");
 
-let stick = null; // Maj maintenue : { pointer, x, y }, le point neutre, connu au premier mouvement
+// Pavé actif : { pointer, x, y, finger }. x et y donnent le point neutre : celui touché
+// par le doigt, ou le premier mouvement de la souris après l'appui sur Maj.
+let stick = null;
 let tilt = { forward: 0, right: 0 }; // de -1 à 1
 
 /** De -1 à 1 selon la distance parcourue, 0 près du point neutre. */
@@ -34,10 +37,17 @@ function lean(dx, dy) {
   zone.style.setProperty("--dy", `${dy}px`);
 }
 
-function holdStick() {
-  stick = {};
+function holdStick(origin = {}) {
+  stick = origin;
   zone.classList.add("held");
   update();
+}
+
+/** Dessine le socle sous le doigt. */
+function placeBase() {
+  const box = zone.getBoundingClientRect();
+  zone.style.setProperty("--x", `${stick.x - box.left - zone.clientLeft}px`);
+  zone.style.setProperty("--y", `${stick.y - box.top - zone.clientTop}px`);
 }
 
 /** Remet le pavé au repos ; vrai s'il était actif. */
@@ -46,13 +56,19 @@ function dropStick() {
   stick = null;
   lean(0, 0);
   zone.classList.remove("held");
+  zone.removeAttribute("style");
   return true;
 }
 
+zone.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "mouse" || !ready || stick?.finger) return;
+  holdStick({ pointer: event.pointerId, x: event.clientX, y: event.clientY, finger: true });
+  placeBase();
+});
 addEventListener("pointermove", (event) => {
   if (!stick) return;
-  // au doigt, seulement dans le pavé : ailleurs, le geste fait défiler la page
-  if (event.pointerType === "touch" && !zone.contains(event.target)) return;
+  // l'autre pouce peut régler la vitesse ou les lumières sans toucher à la conduite
+  if (stick.finger ? event.pointerId !== stick.pointer : event.pointerType !== "mouse") return;
   if (stick.pointer !== event.pointerId) stick = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
   const clamp = (distance) => Math.max(-REACH, Math.min(REACH, distance));
   const [dx, dy] = [clamp(event.clientX - stick.x), clamp(event.clientY - stick.y)];
@@ -60,13 +76,11 @@ addEventListener("pointermove", (event) => {
   stick.x = event.clientX - dx;
   stick.y = event.clientY - dy;
   lean(dx, dy);
+  if (stick.finger) placeBase();
 });
 for (const name of ["pointerup", "pointercancel"]) {
   addEventListener(name, (event) => {
-    if (event.pointerType !== "touch" || stick?.pointer !== event.pointerId) return;
-    stick = {}; // doigt levé : neutre, jusqu'au prochain contact
-    lean(0, 0);
-    update();
+    if (stick?.finger && stick.pointer === event.pointerId && dropStick()) update();
   });
 }
 zone.addEventListener("contextmenu", (event) => event.preventDefault());
