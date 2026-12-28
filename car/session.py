@@ -48,7 +48,7 @@ class CarSession(Session):
         self._held = set()
         self.steering = Steering(self.garage.active)
         self.calibration = NEEDED
-        self.steer: int | None = 0  # dernier braquage transmis, None si inconnu
+        self.steer: float | None = 0  # dernier braquage transmis, None si inconnu
         self._wanted = (0, 0, 0.0)  # puissance, braquage, échéance
         self._nudge_wanted = (0, 0.0)  # puissance, échéance
 
@@ -177,12 +177,13 @@ class CarSession(Session):
     def order_drive(self, direction: object, steer: object, speed: object) -> None:
         """Avance (1), recule (-1) ou s'arrête (0), en braquant à droite (1) ou à gauche (-1).
 
-        La propulsion s'arrête si l'ordre n'est pas renouvelé dans ORDER_LIFETIME.
+        Le braquage peut être partiel, comme 0.5 pour la moitié de l'amplitude. La propulsion s'arrête si l'ordre n'est pas renouvelé dans ORDER_LIFETIME.
         """
-        if any(type(value) is not int for value in (direction, steer, speed)):
+        if type(direction) is not int or type(speed) is not int or type(steer) not in (int, float):
             return
         profile = self.garage.active
-        if abs(direction) > 1 or abs(steer) > 1 or not profile.speed_min <= speed <= profile.speed_max:
+        # `not <=` écarte aussi NaN
+        if abs(direction) > 1 or not abs(steer) <= 1 or not profile.speed_min <= speed <= profile.speed_max:
             return
         if self.status == CONNECTED and self.calibration == READY:
             deadline = asyncio.get_running_loop().time() + ORDER_LIFETIME

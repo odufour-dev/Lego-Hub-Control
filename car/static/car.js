@@ -1,6 +1,7 @@
 "use strict";
 
 const RENEW = 150; // ms entre deux ordres : le serveur arrête la voiture après 500 ms
+const FOLLOW = 50; // ms entre deux ordres quand le pavé est maintenu, pour suivre le doigt
 // Touches désignées par leur place : WASD sur un clavier QWERTY, ZQSD en AZERTY
 const KEYS = {
   ArrowUp: "forward", KeyW: "forward", ArrowDown: "backward", KeyS: "backward",
@@ -26,10 +27,9 @@ let timer = null;
 
 function send() {
   const moves = new Set(held.values());
-  const axis = (plus, minus) => Number(moves.has(plus)) - Number(moves.has(minus));
-  order({
-    action: "drive", direction: axis("forward", "backward"), steer: axis("right", "left"), speed: speed.value,
-  });
+  const way = (plus, minus) => Number(moves.has(plus)) - Number(moves.has(minus));
+  const keys = { direction: way("forward", "backward"), steer: way("right", "left"), speed: speed.value };
+  order({ action: "drive", ...(stick ? stickOrder(speed) : keys) }); // le pavé l'emporte sur les touches
 }
 
 let nudging = null; // réglage à la main : { button, timer }
@@ -50,10 +50,10 @@ function startNudge(button) {
   renew();
 }
 
-/** À appeler après chaque changement de `held`. */
+/** À appeler après chaque changement de `held` ou de `stick`. */
 function update() {
   clearInterval(timer);
-  timer = held.size ? setInterval(send, RENEW) : null;
+  timer = stick || held.size ? setInterval(send, stick ? FOLLOW : RENEW) : null;
   const moves = new Set(held.values());
   for (const button of byId("pad").children) button.classList.toggle("held", moves.has(button.dataset.move));
   if (ready) send();
@@ -71,6 +71,7 @@ function release(source) {
 
 function stop() {
   held.clear();
+  dropStick();
   update();
 }
 
@@ -78,7 +79,7 @@ function setSpeed(value) {
   speed.value = Math.min(speed.max, Math.max(speed.min, value));
   byId("speed-slider").value = speed.value;
   byId("speed-value").textContent = `${speed.value} %`;
-  if (held.size) send();
+  if (stick || held.size) send();
 }
 
 const changeSpeed = (sign) => setSpeed(speed.value + sign * speed.step);
@@ -149,7 +150,7 @@ for (const button of byId("pad").children) {
 for (const name of ["pointerup", "pointercancel"]) addEventListener(name, (event) => release(event.pointerId));
 // sans rien de maintenu, se taire : une autre page conduit peut-être
 const leave = () => {
-  if (held.size) stop();
+  if (stick || held.size) stop();
   stopNudge();
 };
 for (const name of ["blur", "pagehide"]) addEventListener(name, leave);
