@@ -2,7 +2,7 @@
 
 const STATES = {
   offline: ["Serveur injoignable", "Relance-le dans le terminal : la page se reconnectera toute seule."],
-  denied: ["Accès refusé", "Le code a changé : scanne le nouveau QR code affiché dans le terminal."],
+  denied: ["Accès refusé", "L'accès a été coupé. Sur le PC, clique sur « Ouvrir sur un téléphone » et scanne le nouveau QR code."],
   disconnected: ["Déconnecté", "Clique sur « Connecter », puis appuie sur le bouton vert du hub."],
   searching: ["Recherche du hub…", "Appuie sur le bouton vert du hub."],
   connected: ["Connecté", ""],
@@ -65,7 +65,10 @@ function receive(state) {
 
 function openLink() {
   socket = new WebSocket(`ws://${location.host}/live`);
-  socket.onopen = takeControl;
+  socket.onopen = () => {
+    takeControl();
+    refreshPhone();
+  };
   socket.onmessage = (event) => receive(JSON.parse(event.data));
   socket.onclose = () => {
     receive({ status: "offline" });
@@ -82,7 +85,7 @@ async function reopen() {
   try {
     const answer = await fetch("/", { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(2000) });
     if (answer.ok) return openLink();
-    receive({ status: "denied" }); // serveur relancé avec un autre code
+    receive({ status: "denied" }); // accès coupé depuis le PC, ou serveur relancé
     setTimeout(reopen, RETRY);
   } catch {
     setTimeout(reopen, RETRY);

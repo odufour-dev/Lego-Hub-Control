@@ -5,37 +5,96 @@ import json
 import os
 import re
 import secrets
+import socket
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
-from dashboard.access import CODE, code_required, new_code, qr_code
+from dashboard.access import PhoneAccess
 from dashboard.session import Session
 
 PORT = 8000
+LAN_PORT = 8001  # entrée des téléphones, dans le conteneur ; publiée sur le port 8000
 STATIC = Path(__file__).parent / "static"
 SEND_TIMEOUT = 2  # secondes avant d'abandonner une page qui ne lit plus
 
 SESSION = web.AppKey("session", Session)
 PAGES = web.AppKey("pages", set)
 CHANGED = web.AppKey("changed", asyncio.Event)
-HOSTS = web.AppKey("hosts", frozenset)
+LOCAL_PORT = web.AppKey("local_port", int)
+PHONE = web.AppKey("phone", object)  # PhoneAccess, ou None sans réseau
+PHONE_PAGES = web.AppKey("phone_pages", set)
+
+
+def from_this_pc(request: web.Request) -> bool:
+    """Vrai si la requête arrive par l'entrée réservée à ce PC.
+
+    Se fier au port d'arrivée et non à l'adresse demandée : un autre appareil peut
+    prétendre s'adresser à « localhost ».
+    """
+    transport = request.transport
+    return transport is not None and transport.get_extra_info("sockname")[1] == request.app[LOCAL_PORT]
 
 
 @web.middleware
-async def local_only(request: web.Request, handler):
-    """Refuse les requêtes venues d'un autre site ouvert dans le navigateur.
+async def guard(request: web.Request, handler):
+    """Refuse les autres sites ouverts dans le navigateur, et les téléphones sans code.
 
     Sans ce contrôle, n'importe quelle page web pourrait commander le hub.
     """
-    hosts = request.app[HOSTS]
+    phone = request.app[PHONE]
+    if from_this_pc(request):
+        port = request.app[LOCAL_PORT]
+        hosts = {f"localhost:{port}", f"127.0.0.1:{port}"}
+    else:
+        hosts = {phone.host} if phone else set()
     origin = request.headers.get("Origin")
     if request.host not in hosts:
         raise web.HTTPForbidden(text="Hôte refusé")
     if origin is not None and origin not in {f"http://{host}" for host in hosts}:
         raise web.HTTPForbidden(text="Origine refusée")
+    if not from_this_pc(request):
+        phone.check(request)
     return await handler(request)
+
+
+async def phone_state(request: web.Request) -> web.Response:
+    """État de l'accès des téléphones ; un téléphone n'en voit rien."""
+    phone = request.app[PHONE]
+    shown = phone is not None and from_this_pc(request)
+    return web.json_response(phone.state() if shown else {"available": False, "open": False})
+
+
+async def phone_change(request: web.Request) -> web.Response:
+    """Ouvre ou coupe l'accès des téléphones, depuis ce PC seulement."""
+    phone = request.app[PHONE]
+    if phone is None or not from_this_pc(request):
+        raise web.HTTPForbidden(text="Réservé au PC")
+    try:
+        wanted = (await request.json())["open"]
+    except (ValueError, TypeError, KeyError):
+        wanted = None
+    if type(wanted) is not bool:
+        raise web.HTTPBadRequest(text="Demande invalide")
+    if wanted:
+        phone.open()
+    else:
+        phone.close()  # live() ignore aussitôt leurs ordres
+        await hang_up(request.app[PHONE_PAGES], WSCloseCode.POLICY_VIOLATION)
+    return web.json_response(phone.state())
+
+
+async def hang_up(pages: set, code: WSCloseCode) -> None:
+    """Ferme des pages, sans attendre longtemps celles qui ne répondent plus."""
+
+    async def close(page: web.WebSocketResponse) -> None:
+        with suppress(TimeoutError):
+            async with asyncio.timeout(SEND_TIMEOUT):
+                await page.close(code=code)
+
+    await asyncio.gather(*map(close, list(pages)))
 
 
 async def always_check(_: web.Request, answer: web.StreamResponse) -> None:
@@ -48,14 +107,20 @@ async def live(request: web.Request) -> web.WebSocketResponse:
     page = web.WebSocketResponse(heartbeat=5)
     await page.prepare(request)
     app = request.app
+    on_phone = not from_this_pc(request)
     app[PAGES].add(page)
+    if on_phone:
+        app[PHONE_PAGES].add(page)
     try:
         await page.send_json(app[SESSION].snapshot())
         async for received in page:
+            if on_phone and not app[PHONE].allows(request):
+                break  # accès coupé entre-temps
             if received.type == WSMsgType.TEXT:
                 await command(app[SESSION], received.data)
     finally:
         app[PAGES].discard(page)
+        app[PHONE_PAGES].discard(page)
     return page
 
 
@@ -98,18 +163,17 @@ async def lifetime(app: web.Application):
 
 
 async def close_pages(app: web.Application) -> None:
-    for page in list(app[PAGES]):
-        await page.close(code=WSCloseCode.GOING_AWAY)
+    await hang_up(app[PAGES], WSCloseCode.GOING_AWAY)
 
 
 def create_app(
     port: int = PORT,
     session: Callable[[Callable[[], None]], Session] = Session,
     extra_pages: dict[str, tuple[str, Path]] | None = None,
-    lan_ip: str | None = None,
-    code: str | None = None,
+    phone: PhoneAccess | None = None,
 ) -> web.Application:
-    """`lan_ip` : adresse de ce PC sur le Wi-Fi, pour l'ouvrir aux autres appareils avec `code`.
+    """`port` : entrée réservée à ce PC. Toute autre est traitée comme venant du Wi-Fi,
+    et refusée sans `phone`.
 
     `extra_pages` : pages d'une application, par adresse, avec leur titre et leur dossier.
 
@@ -132,18 +196,17 @@ def create_app(
         """Pour les liens d'une page à l'autre."""
         return web.json_response([{"path": path, "title": pages[path][0]} for path in pages])
 
-    if lan_ip and not code:
-        raise ValueError("Un accès par le Wi-Fi exige un code.")
-    app = web.Application(middlewares=[local_only, code_required] if code else [local_only])
-    if code:
-        app[CODE] = code
-    names = {"localhost", "127.0.0.1"} | ({lan_ip} if lan_ip else set())
-    app[HOSTS] = frozenset(f"{name}:{port}" for name in names)
+    app = web.Application(middlewares=[guard])
+    app[LOCAL_PORT] = port
+    app[PHONE] = phone
+    app[PHONE_PAGES] = set()
     app[PAGES] = set()
     app[CHANGED] = asyncio.Event()
     app[SESSION] = session(app[CHANGED].set)
     app.router.add_get("/live", live)
     app.router.add_get("/pages", page_list)
+    app.router.add_get("/phone", phone_state)
+    app.router.add_post("/phone", phone_change)
     for path, (_, folder) in pages.items():
         app.router.add_get(path, page(folder))
         app.router.add_static(f"{path.rstrip('/')}/static", folder)
@@ -155,19 +218,15 @@ def create_app(
 
 def main(phone_page: str = "/", **options) -> None:
     """`phone_page` : page ouverte par le QR code."""
-    if lan_ip := os.environ.get("LAN_IP"):  # make phone
-        code = new_code()
-        options |= {"lan_ip": lan_ip, "code": code}
-        link = f"http://{lan_ip}:{PORT}{phone_page}?code={code}"
-        print(qr_code(link))
-        print(f"Téléphone, sur le même Wi-Fi : scanne ce QR code, ou ouvre {link}")
-        print(f"Ce PC : http://localhost:{PORT}/?code={code}")
-        print("Ce code permet de commander les moteurs : ne le partage pas. Ctrl+C pour quitter.")
-    else:
-        print(f"Tableau de bord : http://localhost:{PORT} (Ctrl+C pour quitter)")
-    # Le conteneur écoute partout, mais Docker ne publie le port que sur le PC, et
-    # avec `make phone` sur son adresse Wi-Fi
-    web.run_app(create_app(**options), port=PORT, print=None)
+    lan_ip = os.environ.get("LAN_IP")
+    phone = PhoneAccess(lan_ip, PORT, phone_page) if lan_ip else None
+    print(f"Tableau de bord : http://localhost:{PORT} (Ctrl+C pour quitter)")
+    if phone is None:
+        print("Pas de réseau local trouvé : l'accès depuis un téléphone n'est pas proposé.")
+    # Docker publie PORT sur ce PC seulement, et LAN_PORT sur son adresse Wi-Fi
+    entries = [PORT, LAN_PORT] if phone else [PORT]
+    sockets = [socket.create_server(("", entry)) for entry in entries]
+    web.run_app(create_app(phone=phone, **options), sock=sockets, print=None)
 
 
 if __name__ == "__main__":

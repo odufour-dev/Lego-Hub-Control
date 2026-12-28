@@ -46,7 +46,6 @@ PC.
 |---|---|---|
 | `make test` | tests automatiques, sans hub | non |
 | `make dashboard` | tableau de bord web et page voiture | **sur ordre** |
-| `make phone` | les mêmes pages, ouvertes aussi à un téléphone | **sur ordre** |
 | `make run` | informations du hub et test de sa LED | non |
 | `make ports` | description détaillée des ports | non |
 | `make sensors` | mesures brutes des capteurs | non |
@@ -64,7 +63,7 @@ PC.
 ### Tableau de bord
 
 `make dashboard`, puis ouvrir <http://localhost:8000>. La page n'est accessible
-que depuis ce PC. Elle affiche l'état de la liaison, les ports du hub et ses mesures
+que depuis ce PC, sauf si on l'[ouvre à un téléphone](#depuis-un-téléphone). Elle affiche l'état de la liaison, les ports du hub et ses mesures
 en direct : batterie, température, rotation, inclinaison et accélération.
 Survoler une courbe donne les valeurs passées.
 
@@ -143,15 +142,17 @@ actif. Les engins à chenilles ne sont pas pris en charge.
 
 ### Depuis un téléphone
 
-`make phone`, puis scanner le QR code affiché dans le terminal avec un téléphone
-connecté au même Wi-Fi. Le PC reste allumé et à portée du hub, car c'est lui qui lui
-parle. Le lien contient un code, renouvelé à chaque lancement : quiconque l'a peut
-commander les moteurs. Sur ce PC, ouvrir le lien `localhost` affiché en dessous.
+Sur la page du PC, « Ouvrir sur un téléphone » affiche un QR code, à scanner avec un
+téléphone connecté au même Wi-Fi. Le PC reste allumé et à portée du hub, car c'est
+lui qui lui parle. Le lien contient un code : quiconque l'a peut commander les
+moteurs. « Couper l'accès » déconnecte les téléphones et rend le code inutilisable.
+L'accès est toujours fermé au lancement.
 
-N'utiliser cette commande que sur un réseau de confiance : la liaison n'est pas
-chiffrée. Si l'adresse trouvée n'est pas la bonne, à cause d'un VPN par exemple :
-`make phone LAN_IP=<adresse du PC>`. Un réseau « invité » empêche souvent les
-appareils de se joindre.
+N'ouvrir l'accès que sur un réseau de confiance : la liaison n'est pas chiffrée. Le
+bouton n'apparaît que si le PC était sur un réseau au lancement ; après un changement
+de réseau, relancer `make dashboard`. Si l'adresse trouvée n'est pas la bonne, à cause
+d'un VPN par exemple : `make dashboard LAN_IP=<adresse du PC>`. Un réseau « invité »
+empêche souvent les appareils de se joindre.
 
 ### Conduite au clavier, dans le terminal
 
