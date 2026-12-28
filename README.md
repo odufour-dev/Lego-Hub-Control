@@ -102,6 +102,7 @@ boutons, ou avec les doigts, puis valider.
 |---|---|
 | flèches ou ZQSD (maintenir) | avancer, reculer, braquer |
 | `E` ou `+` / `A` ou `-` | accélérer / ralentir |
+| `Maj` (maintenir) et déplacer le pointeur | conduite progressive |
 | espace | stop |
 
 La vitesse se règle aussi avec un curseur, entre les limites du profil (20 et 50 %
@@ -109,11 +110,15 @@ pour « Batmobile »). Des boutons à l'écran font la même chose. Relâcher ar
 les roues. La voiture s'arrête aussi en une demi-seconde environ si la page se
 ferme ou se fige.
 
-Le pavé, à côté des boutons, sert de joystick à la souris, au touchpad ou au
-doigt : appuyer n'importe où, garder appuyé et glisser. À la verticale, la
-puissance va de la limite basse du profil à la vitesse réglée. À l'horizontale,
-les roues braquent progressivement. Relâcher arrête la voiture. Sur un touchpad,
-garder le clic enfoncé : le navigateur ne sait pas quand le doigt se lève.
+La voiture se conduit aussi à la souris ou au touchpad : maintenir `Maj` et
+déplacer le pointeur, sans cliquer. À la verticale, la puissance va de la limite
+basse du profil à la vitesse réglée. À l'horizontale, les roues braquent
+progressivement. Relâcher `Maj` arrête la voiture ; lever le doigt du touchpad ne
+suffit pas, car le navigateur ne le voit pas. Sur un écran tactile, maintenir
+`Maj` et glisser dans le pavé.
+
+La touche est `Maj` et non espace, car beaucoup de PC coupent le touchpad tant
+qu'une touche de frappe est enfoncée.
 
 Les phares et les feux arrière s'allument sur la même page. Avec les feux
 automatiques, les feux arrière passent à 100 % pendant une seconde à l'arrêt, et

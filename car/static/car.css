@@ -13,15 +13,15 @@
 #pad [data-move="right"] { grid-area: right; }
 
 #controls { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
-/* le pavé : un socle carré, au point d'appui, et la poignée qui suit le pointeur */
+/* le pavé : un socle carré et la poignée qui suit le pointeur */
 #stick {
   position: relative; flex: 1 1 16rem; min-height: 17rem; overflow: hidden;
-  border: 1px solid var(--discret); border-radius: .5rem; cursor: grab;
+  border: 1px solid var(--discret); border-radius: .5rem;
   touch-action: none; user-select: none; -webkit-user-select: none;
 }
-#stick.held { border-color: var(--ok); cursor: grabbing; }
+#stick.held { border-color: var(--ok); }
 #stick span { position: absolute; inset: .5rem 0 auto; color: var(--discret); font-size: .85rem; text-align: center; pointer-events: none; }
-#stick i, #stick b { position: absolute; left: var(--x, 50%); top: var(--y, 50%); pointer-events: none; }
+#stick i, #stick b { position: absolute; left: 50%; top: 50%; pointer-events: none; }
 #stick i {
   width: 180px; height: 180px; translate: -50% -50%; border: 1px solid var(--trait); border-radius: 1rem;
   background: linear-gradient(var(--trait) 0 0) center / 1px 100% no-repeat, linear-gradient(var(--trait) 0 0) center / 100% 1px no-repeat;

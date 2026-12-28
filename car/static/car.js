@@ -1,7 +1,7 @@
 "use strict";
 
 const RENEW = 150; // ms entre deux ordres : le serveur arrête la voiture après 500 ms
-const FOLLOW = 50; // ms entre deux ordres quand le pavé est maintenu, pour suivre le doigt
+const FOLLOW = 50; // ms entre deux ordres quand le pavé est actif, pour suivre le pointeur
 // Touches désignées par leur place : WASD sur un clavier QWERTY, ZQSD en AZERTY
 const KEYS = {
   ArrowUp: "forward", KeyW: "forward", ArrowDown: "backward", KeyS: "backward",
@@ -29,7 +29,7 @@ function send() {
   const moves = new Set(held.values());
   const way = (plus, minus) => Number(moves.has(plus)) - Number(moves.has(minus));
   const keys = { direction: way("forward", "backward"), steer: way("right", "left"), speed: speed.value };
-  order({ action: "drive", ...(stick ? stickOrder(speed) : keys) }); // le pavé l'emporte sur les touches
+  order({ action: "drive", ...(stickOrder(speed) ?? keys) }); // le pavé l'emporte sur les touches
 }
 
 let nudging = null; // réglage à la main : { button, timer }
@@ -128,6 +128,8 @@ addEventListener("keydown", (event) => {
   const faster = SPEED_KEYS[event.code] ?? { "+": 1, "-": -1 }[event.key];
   if (move) {
     if (!event.repeat) hold(event.code, move);
+  } else if (STICK_KEYS.includes(event.code)) {
+    if (!event.repeat && !stick) holdStick();
   } else if (event.code === "Space") {
     stop();
   } else if (faster) {
@@ -140,6 +142,7 @@ addEventListener("keydown", (event) => {
 addEventListener("keyup", (event) => {
   if (ready && event.code === "Space" && !event.target.closest?.("#settings")) event.preventDefault();
   release(event.code);
+  if (STICK_KEYS.includes(event.code) && dropStick()) update();
 });
 for (const button of byId("pad").children) {
   button.addEventListener("pointerdown", (event) => {
