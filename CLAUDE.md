@@ -12,6 +12,7 @@ toutes les sorties du boîtier.
 |---|---|---|
 | `make build` | construit l'image Docker | non |
 | `make test` | tests automatiques, avec un hub simulé | non |
+| `make test-pages` | essais des pages dans un vrai navigateur, avec le hub simulé | non |
 | `make dashboard` | tableau de bord web et page voiture, sur `http://localhost:8000` | **sur ordre** |
 | `make run` | infos du hub et test de sa LED | non |
 | `make ports` | décrit les ports (lecture seule) | non |
@@ -61,7 +62,8 @@ Quatre familles à ne pas mélanger :
 
 `tests/` contient les tests automatiques, lancés aussi sur chaque PR. Le hub
 simulé (`fake_hub.py`) reproduit ce qui a été observé sur le vrai : le compléter
-à chaque découverte. Pour un bug, écrire d'abord le test qui échoue.
+à chaque découverte. `tests/pages/` agit sur les pages comme l'utilisateur, au
+clavier, à la souris et au doigt, dans Chromium : l'image prend environ 1 Go. Pour un bug, écrire d'abord le test qui échoue.
 
 ## Méthode de travail : GitHub Flow
 
@@ -69,7 +71,7 @@ simulé (`fake_hub.py`) reproduit ce qui a été observé sur le vrai : le compl
    l'utilisateur, et attendre son accord avant de les créer.
 2. Créer une branche courte depuis `main` à jour : `<préfixe>/<numéro>-<sujet>`
    (voir les conventions ci-dessous).
-3. Lancer `make test`, puis ouvrir une PR avec `Closes #<numéro>`, qui dit ce qui a été vérifié, et si
+3. Lancer `make test`, et `make test-pages` si les pages ou le serveur changent, puis ouvrir une PR avec `Closes #<numéro>`, qui dit ce qui a été vérifié, et si
    c'était sur le vrai hub ou en simulation.
 4. L'utilisateur relit et fusionne (squash). Claude ne fusionne jamais et ne
    pousse jamais sur `main`.
