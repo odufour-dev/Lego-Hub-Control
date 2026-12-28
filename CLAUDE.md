@@ -19,7 +19,7 @@ toutes les sorties du boîtier.
 | `make scan` | liste les appareils Bluetooth visibles | non |
 | `make motors` | fait tourner chaque moteur brièvement | **oui** |
 | `make steering` | calibre la direction | **oui** |
-| `make range` | délai d'arrêt des roues hors de portée, à lancer roues en l'air | **oui** |
+| `make range` | roues qui tournent jusqu'à la perte de la liaison | **oui** |
 | `make drive` | conduite au clavier | **oui** |
 
 Python s'exécute dans le conteneur : rien à installer sur l'hôte. Le conteneur
@@ -128,6 +128,12 @@ utilisé directement avec `bleak`.
   capteurs dès la connexion l'a coupée en 3 s environ, 4 fois sur 4. Cause
   inconnue : en les ajoutant un par un, elle a tenu.
 - Si le programme s'interrompt, la liaison se ferme et les roues s'arrêtent tout
-  de suite. Sortie de portée : non testé (issue #14).
+  de suite. Elles s'arrêtent aussi presque aussitôt si la radio du PC est coupée
+  (`rfkill`), sans déconnexion envoyée par Linux.
+- Vraie sortie de portée : non testée. À la connexion, la liaison est déclarée
+  perdue après 0,42 s de silence, mais le hub fait passer ce délai à 6 s environ
+  6 s plus tard : les roues pourraient tourner jusque-là. À la coupure de la radio,
+  la puce du PC a pu prévenir le hub, ce que l'essai ne permet pas de savoir.
+- Après une coupure de la radio, le hub avait perdu la position de ses moteurs.
 - Le hub déclare certaines sorties en lecture seule alors qu'elles se pilotent
   (sa LED, par exemple).
