@@ -1,4 +1,4 @@
-"""Accès depuis un autre appareil du Wi-Fi, protégé par un code."""
+"""Accès des téléphones du Wi-Fi : fermé au départ, puis protégé par un code."""
 
 import hmac
 import secrets
@@ -7,48 +7,48 @@ import segno
 from aiohttp import web
 
 COOKIE = "hub_code"
-CODE = web.AppKey("code", str)
 REFUSED = """<!DOCTYPE html>
 <html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Accès refusé</title>
 <h1>Accès refusé</h1>
-<p>Scanne le QR code affiché dans le terminal, ou ouvre l'un des liens qui l'accompagnent.
-Le code change à chaque lancement.</p>
+<p>Sur le PC, clique sur « Ouvrir sur un téléphone », puis scanne le QR code.
+Il change à chaque ouverture de l'accès.</p>
 </html>"""
 
 
-def new_code() -> str:
-    return secrets.token_urlsafe(16)
+class PhoneAccess:
+    """`page` : celle qu'ouvre le QR code, sur l'adresse `lan_ip` de ce PC."""
 
+    def __init__(self, lan_ip: str, port: int, page: str = "/"):
+        self.host, self.page = f"{lan_ip}:{port}", page
+        self.code: str | None = None  # None : accès fermé
 
-@web.middleware
-async def code_required(request: web.Request, handler):
-    """Exige le code, donné une fois dans l'adresse puis gardé dans un cookie.
+    def open(self) -> None:
+        self.code = self.code or secrets.token_urlsafe(16)
 
-    Il est demandé aussi sur ce PC : un autre appareil peut prétendre s'adresser à
-    « localhost », le serveur ne saurait pas les distinguer.
-    """
+    def close(self) -> None:
+        self.code = None
 
-    def valid(code: str) -> bool:
-        return hmac.compare_digest(code.encode(errors="replace"), request.app[CODE].encode())
+    def state(self) -> dict:
+        """Pour la page du PC seulement : contient le code."""
+        if self.code is None:
+            return {"available": True, "open": False}
+        link = f"http://{self.host}{self.page}?code={self.code}"
+        qr = segno.make(link, micro=False).svg_data_uri(scale=6, border=4, dark="#000", light="#fff")
+        return {"available": True, "open": True, "link": link, "qr": qr}
 
-    if valid(request.query.get("code", "")):
-        # retirer le code de l'adresse, pour qu'il ne reste pas à l'écran
-        answer = web.HTTPSeeOther("/" + request.path.lstrip("/"))
-        answer.set_cookie(COOKIE, request.app[CODE], httponly=True, samesite="Lax")
-        raise answer
-    if not valid(request.cookies.get(COOKIE, "")):
-        raise web.HTTPForbidden(text=REFUSED, content_type="text/html")
-    return await handler(request)
+    def _valid(self, code: str) -> bool:
+        return self.code is not None and hmac.compare_digest(code.encode(errors="replace"), self.code.encode())
 
+    def allows(self, request: web.Request) -> bool:
+        return self._valid(request.cookies.get(COOKIE, ""))
 
-def qr_code(text: str) -> str:
-    """QR code pour le terminal, en noir sur blanc quel que soit son thème."""
-    rows = [list(row) for row in segno.make(text, micro=False).matrix_iter(border=2)]
-    if len(rows) % 2:
-        rows.append([0] * len(rows[0]))
-    ink = {0: 231, 1: 16}  # blanc et noir de la palette du terminal
-    return "\n".join(  # deux rangées par ligne : la couleur du haut, puis celle du fond
-        "".join(f"\x1b[38;5;{ink[bool(up)]};48;5;{ink[bool(down)]}m▀" for up, down in zip(*pair)) + "\x1b[0m"
-        for pair in zip(rows[::2], rows[1::2])
-    )
+    def check(self, request: web.Request) -> None:
+        """Exige le code, donné une fois dans l'adresse puis gardé dans un cookie."""
+        if self._valid(request.query.get("code", "")):
+            # retirer le code de l'adresse, pour qu'il ne reste pas à l'écran
+            answer = web.HTTPSeeOther("/" + request.path.lstrip("/"))
+            answer.set_cookie(COOKIE, self.code, httponly=True, samesite="Lax")
+            raise answer
+        if not self.allows(request):
+            raise web.HTTPForbidden(text=REFUSED, content_type="text/html")

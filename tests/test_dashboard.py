@@ -39,7 +39,7 @@ async def wait_for(page, status, ports=0):
 
 def test_sert_la_page(browse):
     async def scenario(browser):
-        for path in ("/", "/static/link.js", "/static/app.js", "/static/lights.js", "/static/telemetry.js", "/static/controls.js", "/static/lights.js", "/static/style.css"):
+        for path in ("/", "/static/link.js", "/static/app.js", "/static/lights.js", "/static/telemetry.js", "/static/controls.js", "/static/phone.js", "/static/style.css"):
             assert (await browser.get(path)).status == 200
         # la page vérifie ainsi que le serveur répond, avant de rouvrir la liaison
         assert (await browser.head("/")).status == 200
