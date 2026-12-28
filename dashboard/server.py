@@ -177,17 +177,20 @@ def create_app(
 
     `extra_pages` : pages d'une application, par adresse, avec leur titre et leur dossier.
 
-    Le dossier d'une page est servi sous `<adresse>/static`.
+    Un dossier `car/static` est servi sous `/<version>/car/static` : les adresses suivent
+    l'organisation du code, donc les imports entre modules aussi.
     """
     pages = {"/": ("Tableau de bord", STATIC)} | (extra_pages or {})
 
-    version = secrets.token_hex(4)  # nouvelle adresse des fichiers à chaque lancement
+    # Nouvelle adresse des fichiers à chaque lancement : sans elle, un navigateur peut
+    # mêler d'anciens fichiers à la nouvelle page. En tête du chemin, elle vaut aussi
+    # pour les modules importés par un autre, dont l'adresse est relative.
+    version = f"/v-{secrets.token_hex(4)}"
 
     def page(folder: Path):
         async def serve(_: web.Request) -> web.Response:
-            # sans elle, un navigateur peut mêler d'anciens fichiers à la nouvelle page
             text = (folder / "index.html").read_text(encoding="utf-8")
-            text = re.sub(r'((?:src|href)="/[^"]*static/[^"?]+)"', rf'\1?v={version}"', text)
+            text = re.sub(r'((?:src|href)=")(/\w+/static/)', rf"\1{version}\2", text)
             return web.Response(text=text, content_type="text/html")
 
         return serve
@@ -209,7 +212,7 @@ def create_app(
     app.router.add_post("/phone", phone_change)
     for path, (_, folder) in pages.items():
         app.router.add_get(path, page(folder))
-        app.router.add_static(f"{path.rstrip('/')}/static", folder)
+        app.router.add_static(f"{version}/{folder.parent.name}/static", folder)
     app.on_response_prepare.append(always_check)
     app.cleanup_ctx.append(lifetime)
     app.on_shutdown.append(close_pages)

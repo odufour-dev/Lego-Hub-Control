@@ -74,7 +74,7 @@ def test_ferme_au_lancement(visit):
     async def scenario(pc, phone):
         assert (await pc.get("/")).status == 200  # sans code sur le PC
         assert await (await pc.get("/phone")).json() == {"available": True, "open": False}
-        for path in ("/", "/pages", "/phone", "/static/link.js", "/?code=", "/?code=None"):
+        for path in ("/", "/pages", "/phone", "/?code=", "/?code=None"):
             assert await phone.refused(path, Cookie="hub_code=None")
 
     visit(scenario)

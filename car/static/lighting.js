@@ -1,8 +1,12 @@
-"use strict";
+// Section « Lumières » : phares, feux arrière et feux automatiques.
+
+import { byId } from "../../dashboard/static/dom.js";
+import { order } from "../../dashboard/static/link.js";
+import { onPress } from "./press.js";
 
 const lamps = [...document.querySelectorAll("[data-light]")];
 
-function showLighting(connected, { lighting, rear_now } = {}) {
+export function showLighting(connected, { lighting, rear_now } = {}) {
   byId("lighting").hidden = !connected;
   if (!connected) return;
   for (const item of lamps) {

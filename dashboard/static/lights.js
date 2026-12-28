@@ -1,4 +1,7 @@
-"use strict";
+// Les 6 LED blanches du hub, disposées comme sur le boîtier.
+
+import { byId, create } from "./dom.js";
+import { order } from "./link.js";
 
 let layout = ""; // disposition déjà affichée
 let lights = []; // dernier état reçu, une entrée par LED
@@ -23,7 +26,7 @@ function lightButton({ led }, row, index) {
 }
 
 /** Affiche les LED selon la disposition donnée par le serveur, vue de dessus. */
-function showLights(rows) {
+export function showLights(rows) {
   byId("lights").hidden = !rows;
   if (!rows) return;
   lights = rows.flatMap((row) => row.leds);

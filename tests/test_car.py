@@ -7,6 +7,7 @@ from dataclasses import asdict
 import pytest
 from aiohttp.test_utils import TestClient, TestServer, unused_port
 from fake_hub import PORTS, PROPULSION, STEERING
+from page_files import page_files
 
 from car.profiles import Profile
 from car.server import OPTIONS
@@ -227,8 +228,8 @@ def test_sert_sa_page_et_transmet_les_ordres(hub):
             assert [page["path"] for page in pages] == ["/", PAGE]
             assert "<h1>Hub LEGO" in await (await browser.get("/")).text()
             assert ">Voiture</h1>" in await (await browser.get(PAGE)).text()
-            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", f"{PAGE}/static/profiles.js", f"{PAGE}/static/lighting.js", f"{PAGE}/static/stick.js", f"{PAGE}/static/press.js", "/static/link.js", "/static/style.css"):
-                assert (await browser.get(path)).status == 200
+            files = {path.rpartition("/")[2] for path in await page_files(browser, PAGE)}
+            assert {"car.js", "driving.js", "stick.js", "car.css", "link.js", "style.css"} <= files
             async with browser.ws_connect("/live") as page:
                 await page.send_json({"action": "control", "page": PAGE})
                 await page.send_json({"action": "connect"})
