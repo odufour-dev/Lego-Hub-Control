@@ -30,11 +30,14 @@
     </section>
     <section id="driving" hidden>
       <h2>Conduite</h2>
-      <div id="pad">
-        <button type="button" data-move="forward">▲<span>Avancer</span></button>
-        <button type="button" data-move="left">◀<span>Gauche</span></button>
-        <button type="button" data-move="backward">▼<span>Reculer</span></button>
-        <button type="button" data-move="right">▶<span>Droite</span></button>
+      <div id="controls">
+        <div id="pad">
+          <button type="button" data-move="forward">▲<span>Avancer</span></button>
+          <button type="button" data-move="left">◀<span>Gauche</span></button>
+          <button type="button" data-move="backward">▼<span>Reculer</span></button>
+          <button type="button" data-move="right">▶<span>Droite</span></button>
+        </div>
+        <div id="stick" aria-hidden="true"><span>Maintiens Maj et glisse</span><i></i><b></b></div>
       </div>
       <div id="speed">
         <span>Vitesse</span>
@@ -49,6 +52,9 @@
       </dl>
       <p class="note">Au clavier : flèches ou ZQSD pour conduire, <kbd>E</kbd> ou <kbd>+</kbd> pour
         accélérer, <kbd>A</kbd> ou <kbd>−</kbd> pour ralentir, espace pour s'arrêter. Relâcher arrête la voiture et redresse les roues.</p>
+      <p class="note">À la souris ou au touchpad : maintiens <kbd>Maj</kbd> et déplace le pointeur, sans cliquer, n'importe où dans la page.
+        Vers le haut ou le bas, la puissance monte jusqu'à la vitesse réglée ; sur les côtés, les roues braquent peu à peu.
+        Relâcher <kbd>Maj</kbd> arrête la voiture. Au doigt, maintiens aussi <kbd>Maj</kbd> et glisse dans le pavé.</p>
     </section>
     <section id="lighting" hidden>
       <h2>Lumières</h2>
@@ -110,6 +116,7 @@
   <script src="/static/link.js"></script>
   <script src="/voiture/static/profiles.js"></script>
   <script src="/voiture/static/lighting.js"></script>
+  <script src="/voiture/static/stick.js"></script>
   <script src="/voiture/static/car.js"></script>
 </body>
 </html>

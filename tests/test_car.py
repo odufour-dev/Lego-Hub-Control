@@ -134,6 +134,16 @@ def test_braque_puis_redresse(hub, car):
     car(scenario)
 
 
+def test_braquage_progressif(hub, car):
+    async def scenario(session):
+        for steer in (0.25, 0.5, -0.5, 0):
+            await drive(session, 0, steer)
+            await asyncio.sleep(1)
+            assert hub.positions[STEERING] == pytest.approx(CENTER + steer * (RIGHT - CENTER), abs=1)
+
+    car(scenario)
+
+
 def test_recalibrer_arrete_d_abord_la_voiture(hub, car):
     async def scenario(session):
         await drive(session, 1)
@@ -196,6 +206,7 @@ def test_refuse_les_ordres_invalides(hub, car):
         for direction, steer, speed in (
             (2, 0, SPEED), (0, -2, SPEED), (1, 0, SPEED_MAX + 1), (1, 0, SPEED_MIN - 1), (1, 0, -SPEED),
             (True, 0, SPEED), (1, "1", SPEED), (1, 0, None), (0.5, 0, SPEED), ([], 0, SPEED),
+            (1, 1.05, SPEED), (1, float("nan"), SPEED), (1, float("inf"), SPEED), (1, True, SPEED), (1, 0, SPEED + 0.5),
         ):  # fmt: skip
             await drive(session, direction, steer, speed)
         # la commande moteur par moteur n'existe pas ici
@@ -216,7 +227,7 @@ def test_sert_sa_page_et_transmet_les_ordres(hub):
             assert [page["path"] for page in pages] == ["/", PAGE]
             assert "<h1>Hub LEGO" in await (await browser.get("/")).text()
             assert ">Voiture</h1>" in await (await browser.get(PAGE)).text()
-            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", f"{PAGE}/static/profiles.js", f"{PAGE}/static/lighting.js", "/static/link.js", "/static/style.css"):
+            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", f"{PAGE}/static/profiles.js", f"{PAGE}/static/lighting.js", f"{PAGE}/static/stick.js", "/static/link.js", "/static/style.css"):
                 assert (await browser.get(path)).status == 200
             async with browser.ws_connect("/live") as page:
                 await page.send_json({"action": "control", "page": PAGE})
