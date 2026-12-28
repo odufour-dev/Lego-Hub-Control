@@ -60,6 +60,12 @@ Quatre familles à ne pas mélanger :
   moteurs et les LED. `dashboard/` n'importe rien de `car/` ;
 - **outils** (`tools/`) : test et debug, à conserver.
 
+Le JavaScript des pages est en modules, sans framework ni compilation. `app.js` et
+`car.js` sont les points d'entrée : ils reçoivent l'état du hub et le répartissent
+entre les modules, un par section. Un module déclare ce qu'il importe ; son en-tête
+dit à quoi il sert. Les fichiers sont servis à une adresse qui suit celle du code et
+change à chaque lancement : garder des imports relatifs.
+
 `tests/` contient les tests automatiques, lancés aussi sur chaque PR. Le hub
 simulé (`fake_hub.py`) reproduit ce qui a été observé sur le vrai : le compléter
 à chaque découverte. `tests/pages/` agit sur les pages comme l'utilisateur, au

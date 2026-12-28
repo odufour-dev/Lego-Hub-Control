@@ -1,10 +1,12 @@
-"use strict";
+// Section « Réglages de la voiture » : choisir, modifier, créer ou supprimer un profil.
+
+import { byId, create, hex } from "../../dashboard/static/dom.js";
+import { order } from "../../dashboard/static/link.js";
 
 const form = byId("settings-form");
 const field = form.elements;
 const NUMBERS = ["steer_limit", "steer_half", "speed_min", "speed_start", "speed_max"];
 const SWITCHES = ["opposite", "reversed", "steering_reversed"];
-const portName = (port) => "0x" + port.toString(16).padStart(2, "0");
 
 let current = null; // profil actif, tel qu'enregistré
 let shownProfiles = ""; // profils et moteurs déjà affichés
@@ -28,7 +30,7 @@ function fill(car, motors) {
   for (const name of SWITCHES) field[name].checked = current[name];
   // les moteurs du hub ne sont connus qu'une fois connecté : garder ceux du profil
   const ports = [...new Set([...motors, ...current.propulsion, current.steering])].sort((a, b) => a - b);
-  const choices = ports.map((port) => [port, portName(port)]);
+  const choices = ports.map((port) => [port, hex(port)]);
   options(field.motor1, choices, current.propulsion[0]);
   options(field.motor2, [["", "aucun"], ...choices], current.propulsion[1] ?? "");
   options(field.steering, choices, current.steering);
@@ -63,7 +65,7 @@ function ask(action, details, done) {
 }
 
 /** Tient à jour les réglages, sans effacer une saisie en cours. */
-function showProfiles(car, motors) {
+export function showProfiles(car, motors) {
   if (!car) return;
   const saved = JSON.stringify([car.active, car.profiles]);
   const wanted = saved + motors;

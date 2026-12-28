@@ -1,10 +1,10 @@
 import asyncio
-import re
 
 import pytest
 from aiohttp import WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer, unused_port
 from fake_hub import PORTS, PROPULSION, STEERING
+from page_files import page_files
 
 from dashboard.server import SESSION, create_app
 from dashboard.session import MAX_POWER, ORDER_LIFETIME
@@ -39,8 +39,8 @@ async def wait_for(page, status, ports=0):
 
 def test_sert_la_page(browse):
     async def scenario(browser):
-        for path in ("/", "/static/link.js", "/static/app.js", "/static/lights.js", "/static/telemetry.js", "/static/controls.js", "/static/phone.js", "/static/style.css"):
-            assert (await browser.get(path)).status == 200
+        files = await page_files(browser, "/")
+        assert {"app.js", "link.js", "motors.js", "style.css"} <= {path.rpartition("/")[2] for path in files}
         # la page vérifie ainsi que le serveur répond, avant de rouvrir la liaison
         assert (await browser.head("/")).status == 200
 
@@ -51,7 +51,7 @@ def test_le_navigateur_reverifie_chaque_fichier(browse):
     """Sinon un téléphone garde l'ancien code de la page après une mise à jour."""
 
     async def scenario(browser):
-        for path in ("/", "/pages", "/static/link.js"):
+        for path in ("/", "/pages", *await page_files(browser, "/")):
             answer = await browser.get(path)
             assert answer.headers["Cache-Control"] == "no-cache", path
 
@@ -63,12 +63,7 @@ def test_les_fichiers_changent_d_adresse_a_chaque_lancement(browse):
     seen = []
 
     async def scenario(browser):
-        links = re.findall(r'(?:src|href)="(/[^"]*static/[^"]*)"', await (await browser.get("/")).text())
-        assert len(links) > 3
-        for link in links:
-            assert "?v=" in link
-            assert (await browser.get(link)).status == 200
-        seen.append(set(links))
+        seen.append(await page_files(browser, "/"))
 
     browse(scenario)
     browse(scenario)

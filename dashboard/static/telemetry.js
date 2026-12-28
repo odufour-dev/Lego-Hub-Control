@@ -1,4 +1,6 @@
-"use strict";
+// Mesures du hub : batterie, température, rotation, et courbes des dernières secondes.
+
+import { byId } from "./dom.js";
 
 const WINDOW = 20; // secondes affichées par les courbes
 const WIDTH = 600;
@@ -24,7 +26,7 @@ function add(parent, name, attributes = {}, text = "") {
 class Chart {
   constructor(id, { title, series, unit, digits, range, wrap = Infinity }) {
     Object.assign(this, { unit, digits, range, wrap, samples: [], pointer: null });
-    const figure = document.getElementById(id);
+    const figure = byId(id);
     const caption = add(figure, "figcaption");
     add(caption, "strong", {}, title);
     this.moment = add(caption, "span", { class: "moment" });
@@ -117,16 +119,16 @@ const charts = {
 };
 
 /** Affiche les mesures, ou masque la section si `telemetry` est nul. */
-function showTelemetry(telemetry) {
-  document.getElementById("telemetry").hidden = !telemetry;
+export function showTelemetry(telemetry) {
+  byId("telemetry").hidden = !telemetry;
   if (!telemetry) {
     Object.values(charts).forEach((chart) => chart.clear());
     return;
   }
-  document.getElementById("battery").textContent = format(telemetry.battery, 0, "%");
-  document.getElementById("temperature").textContent = format(telemetry.temperature, 1, "°C");
+  byId("battery").textContent = format(telemetry.battery, 0, "%");
+  byId("temperature").textContent = format(telemetry.temperature, 1, "°C");
   for (const axis of [0, 1, 2]) {
-    document.getElementById(`gyro-${axis}`).textContent = format(telemetry.gyroscope?.[axis], 0, "°/s");
+    byId(`gyro-${axis}`).textContent = format(telemetry.gyroscope?.[axis], 0, "°/s");
   }
   const time = performance.now() / 1000;
   for (const [name, chart] of Object.entries(charts)) {

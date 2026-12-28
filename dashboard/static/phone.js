@@ -1,6 +1,8 @@
-"use strict";
+// Accès d'un téléphone, ouvert et coupé depuis le PC : bouton de l'en-tête et fenêtre
+// du QR code. Le téléphone, lui, n'a pas ce bouton.
 
-// Accès d'un téléphone, ouvert et coupé depuis le PC. Le téléphone, lui, n'a pas ce bouton.
+import { byId, create } from "./dom.js";
+
 const phoneButton = create(document.querySelector("header"), "button", {
   id: "phone", type: "button", className: "outline", hidden: true,
 });
@@ -39,7 +41,7 @@ async function phoneAccess(open) {
 }
 
 /** Rappelé à chaque liaison : un serveur relancé a refermé l'accès. */
-const refreshPhone = () => phoneAccess().catch(() => { phoneButton.hidden = true; });
+export const refreshPhone = () => phoneAccess().catch(() => { phoneButton.hidden = true; });
 
 phoneButton.addEventListener("click", async () => {
   try {

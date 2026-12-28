@@ -1,4 +1,11 @@
-"use strict";
+// Liaison entre la page et le serveur : envoie les ordres, reçoit l'état du hub, et
+// tient à jour l'en-tête commun à toutes les pages.
+
+import { byId, create } from "./dom.js";
+import { refreshPhone } from "./phone.js";
+
+/** ms entre deux envois d'un ordre de moteur maintenu : le serveur arrête tout après 500 ms. */
+export const RENEW = 150;
 
 const STATES = {
   offline: ["Serveur injoignable", "Relance-le dans le terminal : la page se reconnectera toute seule."],
@@ -12,19 +19,13 @@ const STATES = {
 };
 const RETRY = 1000; // ms avant de retenter de joindre le serveur
 
-
-const byId = (id) => document.getElementById(id);
 let socket;
+let show; // affichage propre à la page, donné à startLink()
 let linkStatus = ""; // état déjà affiché
 
-function order(message) {
+/** Envoie un ordre au serveur ; sans liaison, il est perdu. */
+export function order(message) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
-}
-
-function create(parent, name, properties = {}) {
-  const node = Object.assign(document.createElement(name), properties);
-  parent.append(node);
-  return node;
 }
 
 function showLink(status) {
@@ -57,7 +58,6 @@ async function showPages() {
   }
 }
 
-/** Transmet chaque message du serveur à show(), que chaque page définit. */
 function receive(state) {
   showLink(state.status);
   show(state);
@@ -92,7 +92,12 @@ async function reopen() {
   }
 }
 
-byId("toggle").addEventListener("click", () => order({ action: byId("toggle").dataset.action }));
-addEventListener("focus", takeControl);
-document.addEventListener("visibilitychange", takeControl);
-showPages();
+/** À appeler une fois par page ; `showState` reçoit chaque état envoyé par le serveur. */
+export function startLink(showState) {
+  show = showState;
+  byId("toggle").addEventListener("click", () => order({ action: byId("toggle").dataset.action }));
+  addEventListener("focus", takeControl);
+  document.addEventListener("visibilitychange", takeControl);
+  showPages();
+  openLink();
+}
