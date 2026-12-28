@@ -175,8 +175,8 @@ for (const name of ["pointerup", "pointercancel"]) addEventListener(name, stopNu
 byId("manual").addEventListener("click", () => order({ action: "manual" }));
 byId("center").addEventListener("click", () => order({ action: "center" }));
 byId("calibrate").addEventListener("click", () => order({ action: "calibrate" }));
-byId("slower").addEventListener("click", () => changeSpeed(-1));
-byId("faster").addEventListener("click", () => changeSpeed(1));
+onPress(byId("slower"), () => changeSpeed(-1));
+onPress(byId("faster"), () => changeSpeed(1));
 byId("speed-slider").addEventListener("input", (event) => setSpeed(Number(event.target.value)));
 // réglé à la souris : rendre aussitôt les flèches à la conduite
 addEventListener("pointerup", (event) => event.target.type === "range" && event.target.blur());

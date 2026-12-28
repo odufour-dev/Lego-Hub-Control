@@ -88,21 +88,89 @@ def test_conduite_au_doigt(play):
     play(scenario)
 
 
-def test_l_autre_pouce_ne_gene_pas_la_conduite(play):
+def test_un_second_doigt_dans_le_pave_ne_change_rien(play):
     async def scenario(bench):
-        _, phone, fingers, _ = await pair(bench)
+        _, _, fingers, _ = await pair(bench)
         x, y = await fingers.middle("#stick")
         await fingers.touch(thumb=(x, y))
         await fingers.touch(thumb=(x, y + FULL))
         await bench.power(30)
-        await fingers.touch(other=await fingers.middle("#faster"))
-        await fingers.lift("other")
-        await fingers.touch(second=(x - 60, y))  # un second doigt dans le pavé
+        await fingers.touch(second=(x - 60, y))
         await fingers.touch(second=(x - 60, y - 60))
         await fingers.lift("second")
         await bench.still()
         await fingers.lift("thumb")
         await bench.power(0)
+
+    play(scenario)
+
+
+def test_l_autre_pouce_regle_en_roulant(play):
+    async def scenario(bench):
+        _, phone, fingers, _ = await pair(bench)
+        speed, front = phone.locator("#speed-value"), phone.locator("button[data-light=front]")
+
+        async def tap(selector):
+            await fingers.touch(other=await fingers.middle(selector))
+            await fingers.lift("other")
+
+        x, y = await fingers.middle("#stick")
+        await fingers.touch(thumb=(x, y))
+        await fingers.touch(thumb=(x, y - FULL))
+        await bench.power(-30)
+        await tap("#faster")
+        await bench.power(-35)
+        await tap("#faster")
+        await bench.power(-40)
+        await tap("#slower")
+        await bench.power(-35)
+        await tap("button[data-light=front]")
+        await expect(front).to_have_attribute("aria-pressed", "true")
+        await bench.still()  # une seule fois, et sans gêner la conduite
+        await expect(front).to_have_attribute("aria-pressed", "true")
+        # appuyer puis glisser hors du bouton annule, comme avec un seul doigt
+        await fingers.touch(other=await fingers.middle("#faster"))
+        await fingers.touch(other=(x, 5))
+        await fingers.lift("other")
+        await bench.still()
+        # curseur : le poser à droite augmente la vitesse
+        box = await phone.locator("#speed-slider").bounding_box()
+        await fingers.touch(other=(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2))
+        await fingers.touch(other=(box["x"] + box["width"] - 2, box["y"] + box["height"] / 2))
+        await fingers.lift("other")
+        await expect(speed).to_have_text("50 %")
+        await bench.power(-50)
+        await fingers.lift("thumb")
+        await bench.power(0)
+
+    play(scenario)
+
+
+def test_un_seul_doigt_ne_declenche_qu_une_fois(play):
+    async def scenario(bench):
+        _, phone, _, _ = await pair(bench)
+        await phone.locator("#faster").tap()
+        await phone.locator("button[data-light=front]").tap()
+        await bench.until(lambda: bench.hub.lights, [100] * 4 + [0] * 2)
+        await bench.still()
+        await expect(phone.locator("#speed-value")).to_have_text("35 %")
+        assert bench.hub.lights == [100] * 4 + [0] * 2
+
+    play(scenario)
+
+
+def test_navigateur_qui_envoie_aussi_un_clic(play):
+    """Chromium ne le fait pas pour un second doigt ; d'autres navigateurs, peut-être."""
+
+    async def scenario(bench):
+        _, phone, _, _ = await pair(bench)
+        await phone.locator("#faster").evaluate("""(button) => {
+            const box = button.getBoundingClientRect();
+            const place = { clientX: box.x + 5, clientY: box.y + 5, bubbles: true };
+            button.dispatchEvent(new PointerEvent("pointerup", { ...place, pointerType: "touch", isPrimary: false }));
+            button.click();
+        }""")
+        await expect(phone.locator("#speed-value")).to_have_text("35 %")
 
     play(scenario)
 
