@@ -3,7 +3,7 @@ DBUS := /run/dbus/system_bus_socket
 PROFILS := $(CURDIR)/profils:/app/profils
 PYTHON := docker run --rm -it -v $(DBUS):$(DBUS) -v $(PROFILS):ro $(IMAGE) python -m
 
-.PHONY: build test dashboard drive run ports sensors scan motors steering
+.PHONY: build test dashboard drive run ports sensors scan motors steering range
 
 build:
 	docker build --target app -t $(IMAGE) .
@@ -41,3 +41,6 @@ motors: build
 
 steering: build
 	$(PYTHON) tools.steering
+
+range: build
+	$(PYTHON) tools.range

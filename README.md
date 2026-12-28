@@ -52,6 +52,7 @@ PC.
 | `make scan` | liste des appareils Bluetooth visibles | non |
 | `make motors` | essai des moteurs un par un | **oui** |
 | `make steering` | calibration de la direction | **oui** |
+| `make range` | délai d'arrêt des roues hors de portée : les garder en l'air | **oui** |
 | `make drive` | conduite au clavier | **oui** |
 
 > **Attention :** avant une commande qui fait tourner les moteurs, poser le

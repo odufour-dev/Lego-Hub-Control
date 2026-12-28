@@ -19,6 +19,7 @@ toutes les sorties du boîtier.
 | `make scan` | liste les appareils Bluetooth visibles | non |
 | `make motors` | fait tourner chaque moteur brièvement | **oui** |
 | `make steering` | calibre la direction | **oui** |
+| `make range` | délai d'arrêt des roues hors de portée, à lancer roues en l'air | **oui** |
 | `make drive` | conduite au clavier | **oui** |
 
 Python s'exécute dans le conteneur : rien à installer sur l'hôte. Le conteneur

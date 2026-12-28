@@ -73,6 +73,7 @@ class FakeClient:
     def __init__(self, hub: FakeHub):
         self.hub = hub
         self.is_connected = False
+        self.silent = False  # hors de portée : plus rien ne passe
         self.watched = set()
 
     async def connect(self):
@@ -90,6 +91,12 @@ class FakeClient:
         self.is_connected = self.hub.connected = False
         self.hub.powers = dict.fromkeys(self.hub.powers, 0)
 
+    async def go_out_of_range(self, delay):
+        """Plus rien ne passe ; le hub ne s'arrête qu'en constatant la perte."""
+        self.silent = True
+        await asyncio.sleep(delay)
+        self.drop()
+
     async def start_notify(self, characteristic, callback):
         if self.hub.refusals:
             raise self.hub.refusals.pop(0)
@@ -101,6 +108,8 @@ class FakeClient:
     async def write_gatt_char(self, characteristic, data, response):
         assert self.is_connected, "écriture sur une liaison fermée"
         assert data[0] == len(data), "longueur de trame fausse"
+        if self.silent:
+            return
         self.hub.frames.append(bytes(data))
         kind, port = data[2], data[3]
         if kind == 0x01:
@@ -150,6 +159,8 @@ class FakeClient:
             self.hub.history.append((now, port, ("cible", self.hub.goal)))
 
     def _reply(self, *payload):
+        if self.silent:
+            return
         self.callback(None, bytearray([len(payload) + 2, 0, *payload]))
 
     def _send_value(self, port):
