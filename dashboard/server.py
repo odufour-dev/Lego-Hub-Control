@@ -3,6 +3,8 @@
 import asyncio
 import json
 import os
+import re
+import secrets
 from collections.abc import Callable
 from pathlib import Path
 
@@ -115,9 +117,14 @@ def create_app(
     """
     pages = {"/": ("Tableau de bord", STATIC)} | (extra_pages or {})
 
+    version = secrets.token_hex(4)  # nouvelle adresse des fichiers à chaque lancement
+
     def page(folder: Path):
-        async def serve(_: web.Request) -> web.FileResponse:
-            return web.FileResponse(folder / "index.html")
+        async def serve(_: web.Request) -> web.Response:
+            # sans elle, un navigateur peut mêler d'anciens fichiers à la nouvelle page
+            text = (folder / "index.html").read_text(encoding="utf-8")
+            text = re.sub(r'((?:src|href)="/[^"]*static/[^"?]+)"', rf'\1?v={version}"', text)
+            return web.Response(text=text, content_type="text/html")
 
         return serve
 

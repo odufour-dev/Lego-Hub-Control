@@ -1,4 +1,5 @@
 import asyncio
+import re
 
 import pytest
 from aiohttp import WSServerHandshakeError
@@ -55,6 +56,23 @@ def test_le_navigateur_reverifie_chaque_fichier(browse):
             assert answer.headers["Cache-Control"] == "no-cache", path
 
     browse(scenario)
+
+
+def test_les_fichiers_changent_d_adresse_a_chaque_lancement(browse):
+    """Un navigateur peut encore détenir d'anciens fichiers, sans les revérifier."""
+    seen = []
+
+    async def scenario(browser):
+        links = re.findall(r'(?:src|href)="(/[^"]*static/[^"]*)"', await (await browser.get("/")).text())
+        assert len(links) > 3
+        for link in links:
+            assert "?v=" in link
+            assert (await browser.get(link)).status == 200
+        seen.append(set(links))
+
+    browse(scenario)
+    browse(scenario)
+    assert not seen[0] & seen[1]
 
 
 def test_connexion_liste_des_ports_puis_deconnexion(hub, browse):
