@@ -3,6 +3,8 @@
 import asyncio
 import struct
 
+from bleak.exc import BleakError
+
 from lego_hub.connection import LWP3_SERVICE
 
 PROPULSION, STEERING = (0x32, 0x33), 0x34
@@ -20,6 +22,7 @@ class FakeHub:
 
     def __init__(self):
         self.visible = True
+        self.no_adapter = 0  # recherches ratées, Bluetooth du PC coupé
         self.failures = []  # une erreur par connexion à faire échouer
         self.refusals = []  # une erreur par abonnement à refuser
         self.stops = (-215, -27)  # butées de la direction, None si absentes
@@ -44,6 +47,9 @@ class FakeHub:
             service_uuids = [LWP3_SERVICE]
 
         assert match(None, Advertisement)
+        if self.no_adapter:
+            self.no_adapter -= 1
+            raise BleakError("No Bluetooth adapters found.")
         if not self.visible:
             await asyncio.sleep(timeout)
             return None

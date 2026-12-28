@@ -64,6 +64,11 @@ def test_delai_d_arret_hors_de_portee(hub, run, capsys, delay):
     assert first == second == [-out_of_range.POWER, 0]
 
 
+def test_bluetooth_du_pc_coupe_puis_retabli(hub, run, capsys):
+    assert run(leave(hub, 0.4, then=lambda: setattr(hub, "no_adapter", 3))) == 0
+    assert capsys.readouterr().out.count("Bluetooth indisponible") == 3
+
+
 def test_hub_eteint_hors_de_portee(hub, run, capsys):
     assert run(leave(hub, 0.4, then=lambda: hub.positions.update({0x32: 0}))) == 1
     assert "perdu sa position" in capsys.readouterr().out

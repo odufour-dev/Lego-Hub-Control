@@ -151,6 +151,16 @@ actif. Les engins à chenilles ne sont pas pris en charge.
 Les moteurs s'arrêtent peu après le relâchement de la touche. L'arrêt en cas de
 sortie de portée Bluetooth n'est pas encore testé : garder le modèle à proximité.
 
+### Mesurer l'arrêt hors de portée
+
+`make range` fait tourner les roues, attend la perte de la liaison, puis calcule
+combien de temps elles ont continué à tourner. La portée dépassant souvent un
+logement, il est plus simple de couper la radio du PC depuis un second terminal :
+`/usr/sbin/rfkill list` donne le numéro de l'interrupteur matériel (sur un
+IdeaPad, `ideapad_bluetooth`, et non `hci0`), puis `rfkill block <numéro>` la
+coupe et `rfkill unblock <numéro>` la rétablit. Tout le Bluetooth du PC est coupé
+entre-temps.
+
 ## En cas de problème
 
 - **« Aucun hub LEGO trouvé »** : le hub s'est sans doute éteint. Relancer la
