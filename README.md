@@ -156,10 +156,11 @@ sortie de portée Bluetooth n'est pas encore testé : garder le modèle à proxi
 `make range` fait tourner les roues, attend la perte de la liaison, puis calcule
 combien de temps elles ont continué à tourner. La portée dépassant souvent un
 logement, il est plus simple de couper la radio du PC depuis un second terminal :
-`/usr/sbin/rfkill list` donne le numéro de l'interrupteur matériel (sur un
-IdeaPad, `ideapad_bluetooth`, et non `hci0`), puis `rfkill block <numéro>` la
-coupe et `rfkill unblock <numéro>` la rétablit. Tout le Bluetooth du PC est coupé
-entre-temps.
+`/usr/sbin/rfkill list` donne le numéro de `hci0`, puis `rfkill block <numéro>`
+la coupe et `rfkill unblock <numéro>` la rétablit. Tout le Bluetooth du PC est
+coupé entre-temps. Vérifier la coupure avec `bluetoothctl show`, qui doit
+indiquer `Powered: no` : sur un IdeaPad, l'interrupteur `ideapad_bluetooth` se
+dit bloqué sans rien couper.
 
 ## En cas de problème
 
