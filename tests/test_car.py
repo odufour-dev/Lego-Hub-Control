@@ -227,7 +227,7 @@ def test_sert_sa_page_et_transmet_les_ordres(hub):
             assert [page["path"] for page in pages] == ["/", PAGE]
             assert "<h1>Hub LEGO" in await (await browser.get("/")).text()
             assert ">Voiture</h1>" in await (await browser.get(PAGE)).text()
-            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", f"{PAGE}/static/profiles.js", f"{PAGE}/static/lighting.js", f"{PAGE}/static/stick.js", "/static/link.js", "/static/style.css"):
+            for path in (f"{PAGE}/static/car.js", f"{PAGE}/static/car.css", f"{PAGE}/static/profiles.js", f"{PAGE}/static/lighting.js", f"{PAGE}/static/stick.js", f"{PAGE}/static/press.js", "/static/link.js", "/static/style.css"):
                 assert (await browser.get(path)).status == 200
             async with browser.ws_connect("/live") as page:
                 await page.send_json({"action": "control", "page": PAGE})

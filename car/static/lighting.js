@@ -17,7 +17,7 @@ function showLighting(connected, { lighting, rear_now } = {}) {
 for (const item of lamps) {
   const send = (value) => order({ action: "lighting", settings: { [item.dataset.light]: value } });
   if (item.tagName === "BUTTON") {
-    item.addEventListener("click", () => send(item.getAttribute("aria-pressed") !== "true"));
+    onPress(item, () => send(item.getAttribute("aria-pressed") !== "true"));
   } else if (item.tagName === "INPUT") {
     item.addEventListener("input", () => send(Number(item.value)));
   }
