@@ -24,4 +24,13 @@ COPY car/ car/
 COPY profils/ profils/
 COPY tools/ tools/
 COPY tests/ tests/
-CMD ["python", "-m", "pytest", "-q", "tests"]
+CMD ["python", "-m", "pytest", "-q", "tests", "--ignore=tests/pages"]
+
+# Image de test des pages, avec un navigateur (make test-pages)
+FROM base AS test-pages
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && pip install --no-cache-dir --root-user-action=ignore pytest==9.2.0 pytest-xdist==3.9.0 playwright==1.66.1 \
+    && playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=test /app /app
+CMD ["python", "-m", "pytest", "-q", "-n", "4", "tests/pages"]

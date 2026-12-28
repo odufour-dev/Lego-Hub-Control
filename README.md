@@ -45,6 +45,7 @@ PC.
 | Commande | Effet | Moteurs |
 |---|---|---|
 | `make test` | tests automatiques, sans hub | non |
+| `make test-pages` | essais des pages dans un navigateur, sans hub | non |
 | `make dashboard` | tableau de bord web et page voiture | **sur ordre** |
 | `make run` | informations du hub et test de sa LED | non |
 | `make ports` | description détaillée des ports | non |
