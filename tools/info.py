@@ -3,17 +3,11 @@
 import asyncio
 import sys
 
+from lego_hub.commands import request_property, set_led
 from lego_hub.connection import connect, send
-from lego_hub.protocol import (
-    COLORS,
-    LED_DEVICE,
-    PROP_BATTERY,
-    PROP_FIRMWARE,
-    attached_device,
-    describe,
-    request_property,
-    set_led,
-)
+from lego_hub.devices import COLORS, LED_DEVICE
+from lego_hub.messages import attached_device, describe
+from lego_hub.protocol import PROP_BATTERY, PROP_FIRMWARE
 
 
 async def main() -> int:

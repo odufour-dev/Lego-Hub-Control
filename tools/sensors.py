@@ -3,19 +3,11 @@
 import asyncio
 import sys
 
+from lego_hub.commands import request_property, request_value, select_mode
 from lego_hub.connection import connect, send
-from lego_hub.protocol import (
-    DEVICES,
-    PORT_VALUE,
-    PROP_BATTERY,
-    SENSORS,
-    attached_device,
-    describe,
-    request_property,
-    request_value,
-    select_mode,
-    sensor_values,
-)
+from lego_hub.devices import DEVICES, SENSORS
+from lego_hub.messages import attached_device, describe, sensor_values
+from lego_hub.protocol import PORT_VALUE, PROP_BATTERY
 
 DURATION = 120  # secondes de relevé
 PERIOD = 0.1  # secondes entre deux lectures

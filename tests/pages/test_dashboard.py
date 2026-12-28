@@ -6,7 +6,7 @@ import pytest
 from fake_hub import PORTS
 from playwright.async_api import expect
 
-from lego_hub.protocol import set_led
+from lego_hub.commands import set_led
 
 
 async def dashboard(bench):

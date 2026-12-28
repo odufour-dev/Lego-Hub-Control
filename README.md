@@ -70,7 +70,7 @@ Survoler une courbe donne les valeurs passées.
 
 Elle règle aussi la couleur de la LED du hub et l'intensité de chacune des 6 LED
 blanches. Si l'une d'elles n'est pas au bon endroit sur la page, corriger
-`LIGHTS_MAP` dans `lego_hub/protocol.py`.
+`LIGHTS_MAP` dans `lego_hub/devices.py`.
 
 Elle commande enfin les moteurs, avec un panneau par moteur :
 puissance de 0 à 100 %, sens, et bouton à maintenir pour tourner. Un levier
@@ -198,7 +198,8 @@ dit bloqué sans rien couper.
 
 Le projet suit le GitHub Flow : une issue, une branche, une pull request. Les
 conventions et l'organisation du code sont décrites dans [CLAUDE.md](CLAUDE.md),
-qui sert aussi de contexte à Claude Code.
+qui sert aussi de contexte à Claude Code. [docs/architecture.md](docs/architecture.md)
+explique le trajet d'un ordre, de la page au moteur, et comment ajouter une application.
 
 Pour travailler sur un autre PC, trois choses sont à refaire, car elles ne sont
 pas dans le dépôt : la connexion à GitHub (`gh auth login`, après

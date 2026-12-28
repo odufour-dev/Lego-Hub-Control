@@ -10,8 +10,8 @@ from fake_hub import PORTS
 
 from dashboard import server
 from dashboard.access import PhoneAccess
+from dashboard.app import ORDER_LIFETIME
 from dashboard.server import create_app
-from dashboard.session import ORDER_LIFETIME
 
 LAN_IP = "192.0.2.7"
 

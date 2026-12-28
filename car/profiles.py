@@ -5,7 +5,7 @@ import os
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
-from lego_hub.protocol import LIGHTS_MAP
+from lego_hub.devices import LIGHTS_MAP
 
 PATH = Path(__file__).parent.parent / "profils" / "voitures.json"
 SPEED_STEP = 5  # en %

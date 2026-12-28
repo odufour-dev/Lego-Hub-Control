@@ -3,8 +3,10 @@
 import asyncio
 import sys
 
+from lego_hub.commands import request_value, set_power, watch_position
 from lego_hub.connection import connect, send
-from lego_hub.protocol import ERROR, position, request_value, set_power, watch_position
+from lego_hub.messages import position
+from lego_hub.protocol import ERROR
 
 MOTORS = (0x32, 0x33, 0x34)
 POWER, DURATION, PAUSE = 25, 0.5, 2

@@ -1,4 +1,4 @@
-"""Serveur web du tableau de bord : une page, et un WebSocket pour le direct."""
+"""Serveur web : la page de chaque application, et un WebSocket pour le direct."""
 
 import asyncio
 import json
@@ -6,18 +6,19 @@ import os
 import re
 import secrets
 import socket
-from collections.abc import Callable
+from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
 from dashboard.access import PhoneAccess
+from dashboard.app import App
+from dashboard.board import Board
 from dashboard.session import Session
 
 PORT = 8000
 LAN_PORT = 8001  # entrée des téléphones, dans le conteneur ; publiée sur le port 8000
-STATIC = Path(__file__).parent / "static"
 SEND_TIMEOUT = 2  # secondes avant d'abandonner une page qui ne lit plus
 
 SESSION = web.AppKey("session", Session)
@@ -125,15 +126,16 @@ async def live(request: web.Request) -> web.WebSocketResponse:
 
 
 async def command(session: Session, text: str) -> None:
+    """Transmet un ordre reçu d'une page ; ignore ce qui n'en est pas un."""
     try:
         order = json.loads(text)
         action = order["action"]
     except (ValueError, TypeError, KeyError):
         return
     if action == "connect":
-        session.start()
+        session.hub.start()
     elif action == "disconnect":
-        await session.stop()
+        await session.hub.stop()
     else:
         session.handle(order)
 
@@ -159,7 +161,7 @@ async def lifetime(app: web.Application):
     task = asyncio.create_task(broadcast(app))
     yield
     task.cancel()
-    await app[SESSION].stop()
+    await app[SESSION].hub.stop()
 
 
 async def close_pages(app: web.Application) -> None:
@@ -168,19 +170,18 @@ async def close_pages(app: web.Application) -> None:
 
 def create_app(
     port: int = PORT,
-    session: Callable[[Callable[[], None]], Session] = Session,
-    extra_pages: dict[str, tuple[str, Path]] | None = None,
+    apps: Iterable[type[App]] = (Board,),
     phone: PhoneAccess | None = None,
 ) -> web.Application:
     """`port` : entrée réservée à ce PC. Toute autre est traitée comme venant du Wi-Fi,
     et refusée sans `phone`.
 
-    `extra_pages` : pages d'une application, par adresse, avec leur titre et leur dossier.
+    `apps` : les applications, dont les pages sont servies ; la première a la main au départ.
 
     Un dossier `car/static` est servi sous `/<version>/car/static` : les adresses suivent
     l'organisation du code, donc les imports entre modules aussi.
     """
-    pages = {"/": ("Tableau de bord", STATIC)} | (extra_pages or {})
+    apps = tuple(apps)
 
     # Nouvelle adresse des fichiers à chaque lancement : sans elle, un navigateur peut
     # mêler d'anciens fichiers à la nouvelle page. En tête du chemin, elle vaut aussi
@@ -197,7 +198,7 @@ def create_app(
 
     async def page_list(_: web.Request) -> web.Response:
         """Pour les liens d'une page à l'autre."""
-        return web.json_response([{"path": path, "title": pages[path][0]} for path in pages])
+        return web.json_response([{"path": kind.page, "title": kind.title} for kind in apps])
 
     app = web.Application(middlewares=[guard])
     app[LOCAL_PORT] = port
@@ -205,21 +206,21 @@ def create_app(
     app[PHONE_PAGES] = set()
     app[PAGES] = set()
     app[CHANGED] = asyncio.Event()
-    app[SESSION] = session(app[CHANGED].set)
+    app[SESSION] = Session(app[CHANGED].set, apps)
     app.router.add_get("/live", live)
     app.router.add_get("/pages", page_list)
     app.router.add_get("/phone", phone_state)
     app.router.add_post("/phone", phone_change)
-    for path, (_, folder) in pages.items():
-        app.router.add_get(path, page(folder))
-        app.router.add_static(f"{version}/{folder.parent.name}/static", folder)
+    for kind in apps:
+        app.router.add_get(kind.page, page(kind.static))
+        app.router.add_static(f"{version}/{kind.static.parent.name}/static", kind.static)
     app.on_response_prepare.append(always_check)
     app.cleanup_ctx.append(lifetime)
     app.on_shutdown.append(close_pages)
     return app
 
 
-def main(phone_page: str = "/", **options) -> None:
+def main(apps: Iterable[type[App]] = (Board,), phone_page: str = Board.page) -> None:
     """`phone_page` : page ouverte par le QR code."""
     lan_ip = os.environ.get("LAN_IP")
     phone = PhoneAccess(lan_ip, PORT, phone_page) if lan_ip else None
@@ -229,7 +230,7 @@ def main(phone_page: str = "/", **options) -> None:
     # Docker publie PORT sur ce PC seulement, et LAN_PORT sur son adresse Wi-Fi
     entries = [PORT, LAN_PORT] if phone else [PORT]
     sockets = [socket.create_server(("", entry)) for entry in entries]
-    web.run_app(create_app(phone=phone, **options), sock=sockets, print=None)
+    web.run_app(create_app(apps=apps, phone=phone), sock=sockets, print=None)
 
 
 if __name__ == "__main__":

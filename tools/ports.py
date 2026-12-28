@@ -4,17 +4,11 @@ import asyncio
 import struct
 import sys
 
+from lego_hub.commands import message
 from lego_hub.connection import connect, send
-from lego_hub.protocol import (
-    DEVICES,
-    ERROR,
-    MODE_INFO,
-    MODE_INFO_REPLY,
-    PORT_INFO,
-    PORT_INFO_REPLY,
-    attached_device,
-    message,
-)
+from lego_hub.devices import DEVICES
+from lego_hub.messages import attached_device
+from lego_hub.protocol import ERROR, MODE_INFO, MODE_INFO_REPLY, PORT_INFO, PORT_INFO_REPLY
 
 # Informations demandées sur chaque mode
 NAME, RAW, PCT, SI, SYMBOL, FORMAT = 0x00, 0x01, 0x02, 0x03, 0x04, 0x80
