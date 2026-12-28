@@ -3,6 +3,8 @@
 import asyncio
 import json
 import os
+import re
+import secrets
 from collections.abc import Callable
 from pathlib import Path
 
@@ -34,6 +36,11 @@ async def local_only(request: web.Request, handler):
     if origin is not None and origin not in {f"http://{host}" for host in hosts}:
         raise web.HTTPForbidden(text="Origine refusée")
     return await handler(request)
+
+
+async def always_check(_: web.Request, answer: web.StreamResponse) -> None:
+    """Fait revérifier chaque fichier : sans cela, un navigateur garde l'ancien code."""
+    answer.headers["Cache-Control"] = "no-cache"
 
 
 async def live(request: web.Request) -> web.WebSocketResponse:
@@ -110,9 +117,14 @@ def create_app(
     """
     pages = {"/": ("Tableau de bord", STATIC)} | (extra_pages or {})
 
+    version = secrets.token_hex(4)  # nouvelle adresse des fichiers à chaque lancement
+
     def page(folder: Path):
-        async def serve(_: web.Request) -> web.FileResponse:
-            return web.FileResponse(folder / "index.html")
+        async def serve(_: web.Request) -> web.Response:
+            # sans elle, un navigateur peut mêler d'anciens fichiers à la nouvelle page
+            text = (folder / "index.html").read_text(encoding="utf-8")
+            text = re.sub(r'((?:src|href)="/[^"]*static/[^"?]+)"', rf'\1?v={version}"', text)
+            return web.Response(text=text, content_type="text/html")
 
         return serve
 
@@ -135,6 +147,7 @@ def create_app(
     for path, (_, folder) in pages.items():
         app.router.add_get(path, page(folder))
         app.router.add_static(f"{path.rstrip('/')}/static", folder)
+    app.on_response_prepare.append(always_check)
     app.cleanup_ctx.append(lifetime)
     app.on_shutdown.append(close_pages)
     return app

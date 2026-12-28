@@ -13,15 +13,15 @@
 #pad [data-move="right"] { grid-area: right; }
 
 #controls { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
-/* le pavé : un socle carré et la poignée qui suit le pointeur */
+/* le pavé : un socle carré, placé sous le doigt, et la poignée qui suit le pointeur */
 #stick {
   position: relative; flex: 1 1 16rem; min-height: 17rem; overflow: hidden;
   border: 1px solid var(--discret); border-radius: .5rem;
-  touch-action: none; user-select: none; -webkit-user-select: none;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 #stick.held { border-color: var(--ok); }
 #stick span { position: absolute; inset: .5rem 0 auto; color: var(--discret); font-size: .85rem; text-align: center; pointer-events: none; }
-#stick i, #stick b { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+#stick i, #stick b { position: absolute; left: var(--x, 50%); top: var(--y, 50%); pointer-events: none; }
 #stick i {
   width: 180px; height: 180px; translate: -50% -50%; border: 1px solid var(--trait); border-radius: 1rem;
   background: linear-gradient(var(--trait) 0 0) center / 1px 100% no-repeat, linear-gradient(var(--trait) 0 0) center / 100% 1px no-repeat;
@@ -64,3 +64,35 @@ fieldset .note { margin: .25rem 0; }
 .switch::before { content: "○ "; }
 .switch[aria-pressed="true"] { border-color: var(--action); background: var(--action); color: var(--action-texte); }
 .switch[aria-pressed="true"]::before { content: "● "; }
+
+/* aides selon l'appareil : clavier et souris, ou doigt */
+.with-finger { display: none; }
+@media (pointer: coarse) {
+  .with-mouse { display: none; }
+  .with-finger { display: revert; }
+}
+
+/* téléphone tenu à la verticale : tout pour conduire, sur un seul écran */
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 40rem) {
+  body { padding: .5rem; }
+  h1 { font-size: 1.2rem; }
+  #hint { min-height: 0; margin: .5rem 0; }
+  main { display: flex; flex-direction: column; gap: .5rem; }
+  main > section:is(section, #driving) { margin: 0; padding: .75rem; }
+  /* une fois la direction calibrée, la conduite passe en premier */
+  main:has(#driving:not([hidden])) > :is(#steering, #lighting ~ section) { order: 1; }
+  #driving { display: flex; flex-direction: column; }
+  #driving[hidden], #driving h2, #driving .note, #pad { display: none; } /* le pavé remplace les boutons */
+  #controls { margin: 0; }
+  #stick { min-height: max(15rem, 40svh); }
+  #speed { gap: .5rem; margin: .5rem 0; }
+  #speed input { flex: 1; min-width: 0; }
+  .tiles { grid-template-columns: auto auto; justify-content: space-between; margin: 0; }
+  .tiles div { display: flex; align-items: baseline; gap: .5rem; }
+  .tiles dd { font-size: 1rem; }
+  #lighting h2 { display: none; }
+  .lamp { flex-wrap: nowrap; gap: .5rem; }
+  .lamp:first-of-type { margin-top: 0; }
+  .lamp input { flex: 1; min-width: 0; }
+  .switch { min-width: 0; flex: 0 0 11.75rem; padding-inline: .5rem; white-space: nowrap; }
+}
