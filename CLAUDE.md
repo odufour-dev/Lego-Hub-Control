@@ -40,24 +40,28 @@ utilise le BlueZ de l'hôte par le socket D-Bus.
 
 ## Organisation du code
 
+`docs/architecture.md` décrit le trajet d'un ordre, ce qui arrête les moteurs et
+comment ajouter une application. Le tenir à jour.
+
 Quatre familles à ne pas mélanger :
 
 - **générique** (`lego_hub/`) : tout ce qui vaut pour n'importe quel montage ;
-  n'importe rien des autres. `protocol.py` construit et décode les trames,
-  `connection.py` gère la liaison Bluetooth ;
-- **tableau de bord** (`dashboard/`) : page web générique, qui ne dépend que de
-  `lego_hub/`. Le serveur refuse les requêtes venues d'un autre site : garder ce
-  contrôle, car la page commande les moteurs. Le Wi-Fi arrive par
-  un port séparé, fermé au lancement, où `access.py` exige un code : ne jamais s'y
+  n'importe rien des autres. `commands.py` construit les trames, `messages.py` les
+  décode, `devices.py` décrit les appareils, `connection.py` ouvre la liaison
+  Bluetooth et `hub.py` la suit : c'est par lui que partent les ordres ;
+- **tableau de bord** (`dashboard/`) : serveur web et page générique, qui ne
+  dépendent que de `lego_hub/`. `app.py` définit ce qu'est une application, et
+  `session.py` donne la main à une seule à la fois. Le serveur refuse les requêtes
+  venues d'un autre site : garder ce contrôle, car la page commande les moteurs. Le
+  Wi-Fi arrive par un port séparé, fermé au lancement, où `access.py` exige un code : ne jamais s'y
   fier à l'adresse demandée, qu'un appareil peut imiter. Un ordre de moteur expire
   en 0,5 s s'il n'est pas renouvelé : une page fermée ou figée ne laisse rien tourner ;
-- **application** (`car/`) : propre au modèle, comme les moteurs couplés et la
-  direction. Câblage, sens de marche et limites forment un profil
+- **application** (`car/`) : la voiture, propre au modèle, comme les moteurs couplés
+  et la direction. Câblage, sens de marche et limites forment un profil
   (`profiles.py`), enregistré dans `profils/voitures.json` et modifiable depuis
-  la page : ne pas écrire ces valeurs ailleurs. `server.py` lance le
-  tableau de bord en y ajoutant la page voiture (`session.py`, `static/`).
-  `lighting.py` décide des LED à allumer. Une seule page à la fois commande les
-  moteurs et les LED. `dashboard/` n'importe rien de `car/` ;
+  la page : ne pas écrire ces valeurs ailleurs. `server.py` lance le serveur avec
+  toutes les applications, `app.py` est celle de la voiture, `wheels.py` calibre et
+  braque, `lighting.py` décide des LED à allumer. `dashboard/` n'importe rien de `car/` ;
 - **outils** (`tools/`) : test et debug, à conserver.
 
 Le JavaScript des pages est en modules, sans framework ni compilation. `app.js` et
@@ -69,7 +73,8 @@ change à chaque lancement : garder des imports relatifs.
 `tests/` contient les tests automatiques, lancés aussi sur chaque PR. Le hub
 simulé (`fake_hub.py`) reproduit ce qui a été observé sur le vrai : le compléter
 à chaque découverte. `tests/pages/` agit sur les pages comme l'utilisateur, au
-clavier, à la souris et au doigt, dans Chromium : l'image prend environ 1 Go. Pour un bug, écrire d'abord le test qui échoue.
+clavier, à la souris et au doigt, dans Chromium : l'image prend environ 1 Go. Pour
+un bug, écrire d'abord le test qui échoue.
 
 ## Méthode de travail : GitHub Flow
 

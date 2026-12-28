@@ -10,8 +10,8 @@ import tty
 
 from car.profiles import SPEED_STEP, Garage, Profile
 from car.steering import Steering
+from lego_hub.commands import set_power
 from lego_hub.connection import connect
-from lego_hub.protocol import set_power
 
 STEER_STEPS = 4  # crans par côté
 # Un terminal ne signale pas le relâchement d'une touche : on coupe quand les

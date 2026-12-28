@@ -13,8 +13,8 @@ from aiohttp.test_utils import unused_port
 from fake_hub import PROPULSION, STEERING
 from playwright.async_api import async_playwright, expect
 
-from car.server import OPTIONS
-from car.session import PAGE
+from car.app import Car
+from car.server import APPS
 from dashboard.access import PhoneAccess
 from dashboard.server import create_app
 
@@ -34,7 +34,7 @@ class Bench:
         self.errors = []
         self.seen = 0  # ordres de moteur déjà vérifiés
 
-    async def open(self, path=PAGE, **device):
+    async def open(self, path=Car.page, **device):
         """Ouvre une page ; `device` décrit l'appareil, un PC par défaut."""
         context = await self.browser.new_context(**({"viewport": {"width": 1000, "height": 900}} | device))
         page = await context.new_page()
@@ -51,7 +51,7 @@ class Bench:
         await page.click("#toggle")
         await expect(page.locator("#status")).to_have_text("Connecté")
 
-    async def ready(self, path=PAGE):
+    async def ready(self, path=Car.page):
         """Page voiture connectée et calibrée à la main, plus vite qu'en automatique."""
         self.hub.positions[STEERING] = CENTER
         page = await self.open(path)
@@ -90,7 +90,7 @@ class Bench:
 async def serve(hub):
     """Le vrai serveur, avec ses deux entrées : celle du PC et celle des téléphones."""
     port, entry = unused_port(), unused_port()
-    app = create_app(port, phone=PhoneAccess("127.0.0.2", entry, PAGE), **OPTIONS)
+    app = create_app(port, APPS, phone=PhoneAccess("127.0.0.2", entry, Car.page))
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()

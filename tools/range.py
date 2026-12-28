@@ -12,8 +12,8 @@ from contextlib import suppress
 from bleak.exc import BleakError
 
 from car.profiles import Garage
+from lego_hub.commands import request_value, set_power
 from lego_hub.connection import connect, send
-from lego_hub.protocol import request_value, set_power
 
 POWER = 25
 PERIOD = 0.1  # secondes entre deux lectures, comme le tableau de bord

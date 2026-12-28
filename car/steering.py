@@ -4,7 +4,9 @@ import asyncio
 
 from car.profiles import Profile
 from lego_hub import connection
-from lego_hub.protocol import ERROR, go_to, position, request_value, set_power, watch_position
+from lego_hub.commands import go_to, request_value, set_power, watch_position
+from lego_hub.messages import position
+from lego_hub.protocol import ERROR
 
 POWER = 25  # puissance de recherche des butées, en %
 # Butée : moins de PROGRESS degrés gagnés en STALL secondes. La position peut y

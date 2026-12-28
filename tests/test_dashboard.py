@@ -6,10 +6,11 @@ from aiohttp.test_utils import TestClient, TestServer, unused_port
 from fake_hub import PORTS, PROPULSION, STEERING
 from page_files import page_files
 
+from dashboard.app import ORDER_LIFETIME
+from dashboard.motors import MAX_POWER
 from dashboard.server import SESSION, create_app
-from dashboard.session import MAX_POWER, ORDER_LIFETIME
 from lego_hub import connection
-from lego_hub.protocol import LIGHTS_MAP
+from lego_hub.devices import LIGHTS_MAP
 
 
 @pytest.fixture
@@ -197,7 +198,7 @@ def test_refuse_les_autres_sites(browse):
             with pytest.raises(WSServerHandshakeError) as refused:
                 await browser.ws_connect("/live", headers=headers)
             assert refused.value.status == 403
-        assert browser.app[SESSION].status == "disconnected"
+        assert browser.app[SESSION].hub.status == "disconnected"
 
     browse(scenario)
 
